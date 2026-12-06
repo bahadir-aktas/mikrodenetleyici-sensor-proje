@@ -1,0 +1,129 @@
+# İlk Adımlar
+
+Bu belge projeye yeni katılan ve henüz hiçbir şey bilmeyen biri için yazıldı. Okuması 10 dakika, kurulum işine göre 0,5–1,5 saat sürer.
+
+**Zorunlu bir sıra yok.** Her bölümün başında kimin için olduğu yazıyor; işine yaramayan bölümü atla.
+
+---
+
+## 1. Proje 5 dakikada
+
+### Ne yapıyoruz?
+Bir Arduino kartına üç sensör bağlıyoruz: **sıcaklık** (LM35), **ışık** (LDR) ve **mesafe** (HC-SR04, ses dalgasıyla ölçer). Arduino bu değerleri USB kablosuyla saniyede 20 kez bilgisayara gönderiyor. Bilgisayardaki Python programı:
+- değerleri **canlı grafiklerle** gösterir,
+- kullanıcının girdiği **eşik** aşılınca **alarm** verir (ör. "sıcaklık 35 °C'yi geçti"),
+- sensör bozulursa ya da bağlantı koparsa **hatayı** gösterir,
+- kullanıcının düğmeleriyle Arduino'ya **komut** gönderir: LED'i yak, fanı çalıştır.
+
+### Nasıl çalışıyor?
+```mermaid
+flowchart LR
+    S["Sensörler<br/>sıcaklık · ışık · mesafe"] --> A["Arduino Uno"]
+    A -- "veri mesajları<br/>(saniyede 20)" --> P["Bilgisayar programı<br/>(Python)"]
+    P -- "komutlar<br/>(LED, fan, ayar)" --> A
+    A --> E["LED ve fan"]
+    P --> U["Ekran: grafikler,<br/>alarm, ölçümler"]
+```
+Arduino ile program birbirine kısa yazı satırları gönderir. Bu satırların kuralları [protokol.md](protokol.md) belgesinde. İki taraf da bu kurallara birebir uyduğu için farklı kişilerin yazdığı parçalar birbirini anlar.
+
+### Hocanın istediği
+Görev metni: [proje-tanimi.md](../proje-tanimi.md). Kısaca:
+1. Arduino verileri seri port (USB) üzerinden bilgisayara gönderir.
+2. Program sensör değerlerini anlık gösterir.
+3. Kullanıcı eşik değerleri belirleyebilir.
+4. Bilgisayardan gönderilen komutları Arduino uygular.
+5. Alarm ve hata durumları ekranda görünür.
+
+**İleri düzey beklenti:** Veri okuma ile ekran çizimi birbirini **bloke etmemeli**, yani biri yavaşlayınca öbürü donmamalı. Bunu programda iki ayrı "işçi" ile sağlıyoruz: biri yalnız Arduino'yu dinler, öbürü ekranı çizer. Ayrıca iletişim **gecikmesi** ve ekranın saniyede kaç kez yenilendiği (**FPS**) ölçülecek.
+
+### Hedef
+Yaklaşık 1 haftada bitirmek: önce görevin bütün maddelerini basit hâliyle çalıştırmak, sonra ölçümleri ve ileri düzey kısmı güçlendirmek. Aşamalar: [is-plani.md](../is-plani.md) bölüm 3.
+
+---
+
+## 2. Neye ihtiyacın var?
+Herkes her şeyi kurmak zorunda değil. Kart tek olduğu için kartla çalışmayan biri Arduino araçlarını hiç kurmayabilir. Onun yerine **sahte Arduino** kullanır: bilgisayarda çalışan ve gerçek kart gibi veri gönderen küçük bir program.
+
+| Ne için | Gerekenler | Kurulum bölümü |
+|---|---|---|
+| **Herkes** | GitHub hesabı, depoyu bilgisayara indirmek, belgeleri okuyup onaylamak | 3.1 |
+| Bilgisayar programını ya da sahte Arduino'yu yazmak / çalıştırmak | + Python ve paketler, VS Code. *Kart gerekmez* | 3.2 |
+| Arduino kodu yazmak ya da devre kurmak | + Arduino IDE, CH340 sürücüsü, malzemeler | 3.3 |
+| Yalnız rapor, sunum ya da ölçüm sonuçlarını yorumlamak | Yalnız "Herkes" satırı. Programı denemek istersen 3.2 | 3.1 |
+
+Malzeme kontrol listesi: [malzeme-listesi.md](../fizibilite/malzeme-listesi.md). Eksik varsa (büyük olasılıkla fan ve fanı süren modül) erken sipariş edin.
+
+---
+
+## 3. Kurulum
+Her adımın sonunda **"Doğru mu?"** satırı var: o satırdaki sonucu görüyorsan adım tamam demektir.
+
+### 3.1 Herkes: GitHub ve depo
+1. [github.com](https://github.com) üzerinde hesap aç (varsa geç). Kullanıcı adını ekibe söyle; depoya eklenmen gerekiyor.
+2. Depoyu bilgisayarına indir. En kolay yol **GitHub Desktop**: kur, hesabınla gir, *File → Clone repository* ile ekibin deposunu seç.
+   Komut satırını seviyorsan: Git'i kur, sonra `git clone <depo adresi>`.
+
+**Doğru mu?** Bilgisayarında proje klasörü var ve içinde `README.md` ile `docs` klasörü görünüyor.
+
+### 3.2 Bilgisayar programı için: Python ve VS Code
+1. [python.org](https://www.python.org/downloads/) adresinden **Python 3.11 ya da daha yenisini** kur. Kurulumun ilk ekranında **"Add python.exe to PATH"** kutusunu işaretle.
+2. Komut istemini (Windows'ta "cmd") aç ve paketleri kur:
+   ```
+   pip install pyside6 pyqtgraph pyserial numpy pytest
+   ```
+   `pip` bulunamadı derse: `python -m pip install pyside6 pyqtgraph pyserial numpy pytest`
+3. [VS Code](https://code.visualstudio.com/) kur, içinden **Python** eklentisini (Microsoft) ekle.
+
+**Doğru mu?** Komut isteminde şunu çalıştır:
+```
+python -c "import PySide6, pyqtgraph, serial, numpy; print('tamam')"
+```
+Ekranda `tamam` yazıyorsa kurulum bitti.
+
+### 3.3 Arduino kartıyla çalışmak için: Arduino IDE ve sürücü
+1. [Arduino IDE 2.x](https://www.arduino.cc/en/software) kur.
+2. Kartı USB kablosuyla bilgisayara tak. Windows çoğu zaman sürücüyü kendisi kurar. Kart görünmezse **CH340 sürücüsünü** kur (kartın üzerindeki USB yongası bu; üreticisi WCH).
+3. Arduino IDE'de: *Tools → Board → Arduino AVR Boards → Arduino Uno*, *Tools → Port →* kartın COM portu.
+
+**Doğru mu?** Aygıt Yöneticisi'nde, *Bağlantı noktaları (COM ve LPT)* altında **"USB-SERIAL CH340 (COMx)"** görünüyor. Arduino IDE'de *File → Examples → 01.Basics → Blink* örneğini yükleyince kartın üstündeki küçük LED yanıp sönüyor.
+
+> [!WARNING]
+> **Kartı korumak için:** Devreyi değiştirirken USB kablosunu çıkar. Fan **asla** doğrudan Arduino pinine bağlanmaz; araya modül girer. D0 ve D1 pinleri boş kalır, çünkü USB bağlantısını bunlar taşır. Güç vermeden önce bağlantılara ikinci bir kişi baksın. Bir parça ısınırsa hemen USB'yi çek. Bağlantı tarifleri: [baglam-paketi.md](baglam-paketi.md) bölüm 3.
+
+---
+
+## 4. İlk gün
+**Herkesin okuması önerilenler** (sırası sana kalmış):
+- [protokol.md](protokol.md): 0–5. ve 9. bölümler (kod yazacaksan tamamı). Sonunda **onay kutusu** var.
+- [baglam-paketi.md](baglam-paketi.md): 0. bölüm (yapay zekayla nasıl çalışılacağı). Bunun da onay kutusu var.
+- [is-plani.md](../is-plani.md): 3. bölüm (aşamalar) ve 5. bölüm (ekip kuralları).
+
+**İlk yapılacak işler** (Aşama 0):
+- Protokol belgesini ve bağlam paketini onaylamak. Kod bunlara göre yazılacağı için **en önce bu** gerekiyor.
+- Malzemeleri kontrol etmek, devreyi kurmak, her sensörü tek tek denemek (kart kimdeyse).
+- Sahte Arduino'yu yazmak (kartı olmayanların beklemeden çalışabilmesi için ilk günlerde lazım).
+
+**İş bölümü:** Kimin ne yapacağına siz karar verirsiniz. İsterseniz [is-plani.md](../is-plani.md) bölüm 8'de bir paylaşım fikri var; kullanmak zorunda değilsiniz.
+
+---
+
+## 5. Yapay zekayla çalışma (Claude / ChatGPT)
+1. Yeni bir sohbet aç. Önce [baglam-paketi.md](baglam-paketi.md), sonra [protokol.md](protokol.md) dosyasının **tamamını** yapıştır.
+2. Bağlam paketinin 8. bölümündeki **istem şablonunu** kendi işine göre doldurup gönder.
+3. Gelen kodu bağlam paketinin 6. bölümündeki **kontrol listesiyle** kontrol et ve kabul testini kendin yap. Anlamadığın satırı açıklattır; sunumda soru gelebilir.
+
+Bu adımların amacı, üç farklı sohbette yazılan kodun aynı kurallara uyması ve birleştirilebilmesi.
+
+---
+
+## 6. Takılırsan
+| Sorun | Olası neden ve çözüm |
+|---|---|
+| Kart COM portu olarak görünmüyor | Kablo yalnız şarj kablosu olabilir, veri taşıyan bir kablo dene. CH340 sürücüsünü kur. Başka bir USB girişi dene |
+| "Port meşgul", "Access denied" ya da kod yüklenmiyor | Port aynı anda tek programda açık olabilir: Serial Monitor'ü ve bizim programı kapat, sonra tekrar dene |
+| Kod yüklenmiyor, port doğru | D0/D1 pinlerine bir şey takılı mı bak. *Tools → Board* ayarının "Arduino Uno" olduğunu kontrol et |
+| Serial Monitor'de anlamsız karakterler | Hız ayarı 115200 değil. Serial Monitor'ün sağ alt köşesinden 115200 seç |
+| `pip` ya da `python` bulunamadı | Python kurulurken "Add python.exe to PATH" işaretlenmemiş olabilir. Python'u yeniden kurup kutuyu işaretle |
+| Bir parça ısınıyor | Hemen USB'yi çek. LM35 ters bağlanmış olabilir; bacak sırası [baglam-paketi.md](baglam-paketi.md) bölüm 3'te |
+
+Burada olmayan bir sorun çözüldüyse bu tabloya ekleyin; bir sonraki kişi aynı yerde takılmasın.

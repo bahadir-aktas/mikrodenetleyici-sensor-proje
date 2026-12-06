@@ -1,0 +1,26 @@
+# Claude çalışma dosyaları (yalnız yerelde; ekip belgesi değil)
+CLAUDE.md
+kurallar.md
+baslangic.md
+acik-konular.md
+kararlar.md
+log.md
+kurulum-plani.md
+faz-plani-belgeler-github.md
+faz1-bulgular.md
+kontrol/
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Editör ve işletim sistemi
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
