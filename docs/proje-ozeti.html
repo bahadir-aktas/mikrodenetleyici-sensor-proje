@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Proje Özeti · Gerçek Zamanlı Sensör İzleme ve Kontrol Paneli</title>
+<style>
+  :root {
+    --bg: #F8FAFC;
+    --card: #FFFFFF;
+    --text: #0F172A;
+    --muted: #475569;
+    --border: #E2E8F0;
+    --accent: #0F766E;
+    --accent-soft: #CCFBF1;
+    --warn: #92400E;
+    --warn-soft: #FEF3C7;
+    --opt: #475569;
+    --opt-soft: #F1F5F9;
+    --space-1: 8px; --space-2: 16px; --space-3: 24px; --space-4: 32px; --space-6: 48px; --space-8: 64px;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0B1120;
+      --card: #111827;
+      --text: #F1F5F9;
+      --muted: #A3B1C6;
+      --border: #263244;
+      --accent: #2DD4BF;
+      --accent-soft: #123B3A;
+      --warn: #FCD34D;
+      --warn-soft: #3A2E10;
+      --opt: #CBD5E1;
+      --opt-soft: #1E293B;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 17px; line-height: 1.6;
+  }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+  /* Üst menü */
+  .nav {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(6px); border-bottom: 1px solid var(--border);
+  }
+  .nav ul {
+    max-width: 960px; margin: 0 auto; padding: 0 var(--space-2);
+    display: flex; flex-wrap: wrap; gap: 0 var(--space-1); list-style: none;
+  }
+  .nav a {
+    display: inline-block; padding: 12px 10px; min-height: 44px;
+    color: var(--muted); text-decoration: none; font-size: 15px; font-weight: 500;
+  }
+  .nav a:hover { color: var(--text); }
+
+  main { max-width: 960px; margin: 0 auto; padding: 0 var(--space-2) var(--space-8); }
+  section { padding-top: var(--space-6); }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.2; margin: var(--space-6) 0 var(--space-2); letter-spacing: -0.01em; }
+  h2 { font-size: 26px; line-height: 1.3; margin: 0 0 var(--space-1); }
+  h3 { font-size: 18px; margin: 0 0 var(--space-1); }
+  .lead { font-size: 19px; color: var(--muted); max-width: 680px; margin: 0; }
+  .section-intro { color: var(--muted); margin: 0 0 var(--space-3); max-width: 680px; }
+
+  .facts { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+  .facts li { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-size: 15px; }
+  .facts b { color: var(--accent); }
+
+  .grid { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); }
+  .card p { margin: 0; color: var(--muted); font-size: 16px; }
+  .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 15px; margin-bottom: var(--space-1);
+  }
+
+  /* Şema */
+  figure { margin: 0; }
+  .diagram { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); }
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .diagram .box { fill: var(--bg); stroke: var(--border); stroke-width: 2; }
+  .diagram .box-main { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+  .diagram .t { fill: var(--text); font: 600 17px system-ui, "Segoe UI", sans-serif; }
+  .diagram .s { fill: var(--muted); font: 14px system-ui, "Segoe UI", sans-serif; }
+  .diagram .line { stroke: var(--accent); stroke-width: 2.5; fill: none; }
+  .diagram .arrow { fill: var(--accent); }
+  .diagram .lbl { fill: var(--accent); font: 600 13px system-ui, "Segoe UI", sans-serif; }
+  figcaption { color: var(--muted); font-size: 15px; margin-top: var(--space-2); }
+
+  .note {
+    border-left: 4px solid var(--accent); background: var(--card);
+    padding: var(--space-2) var(--space-3); border-radius: 0 var(--radius) var(--radius) 0; margin-top: var(--space-3);
+  }
+  .note p { margin: 0; }
+
+  ol.req { margin: 0; padding-left: 1.4em; }
+  ol.req li { margin-bottom: 6px; }
+
+  /* Malzemeler */
+  .legend { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 0; list-style: none; font-size: 15px; color: var(--muted); }
+  .tag { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .tag-z { background: var(--accent-soft); color: var(--accent); }
+  .tag-o { background: var(--warn-soft); color: var(--warn); }
+  .tag-i { background: var(--opt-soft); color: var(--opt); }
+  .mat { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .mat ul { list-style: none; margin: 0; padding: 0; }
+  .mat li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding: 10px 0; border-top: 1px solid var(--border); }
+  .mat li:first-child { border-top: 0; }
+  .mat li span:first-child { flex: 1; }
+  .warn-line { margin-top: var(--space-2); font-size: 15px; color: var(--muted); }
+
+  /* Aşamalar */
+  .steps { list-style: none; margin: 0; padding: 0; position: relative; }
+  .steps > li { position: relative; padding: 0 0 var(--space-3) 56px; }
+  .steps > li::before {
+    content: ""; position: absolute; left: 15px; top: 34px; bottom: 0; width: 2px; background: var(--border);
+  }
+  .steps > li:last-child::before { display: none; }
+  .steps .num { position: absolute; left: 0; top: 0; }
+  .steps .card { padding: var(--space-2) var(--space-3); }
+  .steps ul { margin: var(--space-1) 0 0; padding-left: 1.2em; color: var(--text); }
+  .steps ul li { margin-bottom: 4px; }
+  .done { margin: var(--space-1) 0 0; font-size: 15px; color: var(--muted); }
+  .done b { color: var(--text); }
+
+  .checklist { list-style: none; margin: 0; padding: 0; }
+  .checklist li { padding: 10px 0 10px 36px; position: relative; border-top: 1px solid var(--border); }
+  .checklist li:first-child { border-top: 0; }
+  .checklist li::before {
+    content: ""; position: absolute; left: 4px; top: 14px; width: 18px; height: 18px;
+    border: 2px solid var(--accent); border-radius: 5px;
+  }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  th, td { text-align: left; padding: 12px 16px; border-top: 1px solid var(--border); vertical-align: top; font-size: 16px; }
+  th { background: var(--opt-soft); font-size: 14px; color: var(--muted); font-weight: 600; border-top: 0; }
+  td code { font-size: 14px; }
+
+  footer { max-width: 960px; margin: 0 auto; padding: var(--space-4) var(--space-2); color: var(--muted); font-size: 14px; border-top: 1px solid var(--border); }
+
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    .nav { position: static; }
+    html { scroll-padding-top: 0; }
+    .diagram { overflow-x: auto; padding: var(--space-2); }
+    .diagram svg { min-width: 640px; }
+    .steps > li { padding-left: 44px; }
+    th, td { padding: 10px; }
+  }
+  @media print {
+    .nav { display: none; }
+    body { background: #fff; color: #000; font-size: 12pt; }
+    section { padding-top: 24px; break-inside: avoid-page; }
+    .card, .diagram, table { border-color: #999; }
+    a { color: #000; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Sayfa bölümleri">
+  <ul>
+    <li><a href="#proje">Proje</a></li>
+    <li><a href="#nasil">Nasıl çalışır</a></li>
+    <li><a href="#istenen">İstenenler</a></li>
+    <li><a href="#malzemeler">Malzemeler</a></li>
+    <li><a href="#isler">Yapılacak işler</a></li>
+    <li><a href="#baslamadan">Başlamadan önce</a></li>
+    <li><a href="#belgeler">Belgeler</a></li>
+  </ul>
+</nav>
+
+<main>
+
+  <!-- 1. Proje -->
+  <section id="proje" aria-labelledby="proje-baslik" style="padding-top:0">
+    <h1 id="proje-baslik">Gerçek Zamanlı Sensör İzleme ve Kontrol Paneli</h1>
+    <p class="lead">Arduino'ya bağlı sensörlerin ölçtüğü sıcaklık, ışık ve mesafe değerlerini bilgisayarda canlı olarak gösteren, bir sınır aşılınca uyaran ve bilgisayardan LED ile fanı yönetmeyi sağlayan bir proje.</p>
+    <ul class="facts" aria-label="Kısa bilgiler">
+      <li><b>3</b> kişilik ekip</li>
+      <li>Hedef: yaklaşık <b>1 hafta</b></li>
+      <li>Arduino Uno + bilgisayar programı</li>
+      <li>Kodun çoğu yapay zekayla (Claude, ChatGPT)</li>
+    </ul>
+
+    <h2 style="margin-top:var(--space-6)">Ne yapıyor?</h2>
+    <p class="section-intro">Sistem dört şey yapıyor:</p>
+    <div class="grid">
+      <div class="card"><span class="num" aria-hidden="true">1</span><h3>Ölçer</h3><p>Üç sensör ortamın sıcaklığını, ışığını ve önündeki cismin uzaklığını sürekli ölçer.</p></div>
+      <div class="card"><span class="num" aria-hidden="true">2</span><h3>Gösterir</h3><p>Değerler bilgisayar ekranında sayı ve canlı grafik olarak akar.</p></div>
+      <div class="card"><span class="num" aria-hidden="true">3</span><h3>Uyarır</h3><p>Kullanıcının belirlediği sınır aşılırsa ya da bir sensör bozulursa ekranda uyarı çıkar.</p></div>
+      <div class="card"><span class="num" aria-hidden="true">4</span><h3>Kontrol eder</h3><p>Bilgisayardaki düğmelerle Arduino'ya bağlı LED yakılır, fan çalıştırılır.</p></div>
+    </div>
+  </section>
+
+  <!-- 2. Nasıl çalışır -->
+  <section id="nasil" aria-labelledby="nasil-baslik">
+    <h2 id="nasil-baslik">Nasıl çalışıyor?</h2>
+    <p class="section-intro">Arduino ile bilgisayar bir USB kablosuyla bağlı. İkisi bu kablo üzerinden kısa yazılı mesajlarla konuşuyor.</p>
+    <figure class="diagram">
+      <svg viewBox="0 0 860 300" role="img" aria-labelledby="sema-baslik sema-aciklama">
+        <title id="sema-baslik">Sistem şeması</title>
+        <desc id="sema-aciklama">Sensörler Arduino'ya bağlı. Arduino ölçümleri USB kablosuyla bilgisayardaki programa gönderir, program da Arduino'ya komut gönderir. Program sonuçları ekranda gösterir. Arduino LED'i ve fanı çalıştırır.</desc>
+        <defs>
+          <marker id="ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="arrow" d="M0,0 L10,5 L0,10 z"/>
+          </marker>
+        </defs>
+        <!-- Sensörler -->
+        <rect class="box" x="10" y="20" width="170" height="110" rx="12"/>
+        <text class="t" x="95" y="62" text-anchor="middle">Sensörler</text>
+        <text class="s" x="95" y="88" text-anchor="middle">sıcaklık · ışık</text>
+        <text class="s" x="95" y="108" text-anchor="middle">mesafe</text>
+        <!-- LED fan -->
+        <rect class="box" x="10" y="170" width="170" height="110" rx="12"/>
+        <text class="t" x="95" y="215" text-anchor="middle">LED ve fan</text>
+        <text class="s" x="95" y="241" text-anchor="middle">komutla çalışır</text>
+        <!-- Arduino -->
+        <rect class="box-main" x="270" y="85" width="180" height="130" rx="12"/>
+        <text class="t" x="360" y="143" text-anchor="middle">Arduino Uno</text>
+        <text class="s" x="360" y="169" text-anchor="middle">ölçer, gönderir</text>
+        <!-- Bilgisayar -->
+        <rect class="box-main" x="560" y="85" width="180" height="130" rx="12"/>
+        <text class="t" x="650" y="143" text-anchor="middle">Bilgisayar</text>
+        <text class="s" x="650" y="169" text-anchor="middle">Python programı</text>
+        <!-- Ekran -->
+        <rect class="box" x="770" y="105" width="80" height="90" rx="10"/>
+        <text class="s" x="810" y="145" text-anchor="middle">ekran</text>
+        <text class="s" x="810" y="165" text-anchor="middle">grafik</text>
+        <!-- Oklar -->
+        <path class="line" d="M180,75 C230,75 230,120 268,120" marker-end="url(#ok)"/>
+        <path class="line" d="M270,185 C230,185 230,225 182,225" marker-end="url(#ok)"/>
+        <path class="line" d="M452,125 L558,125" marker-end="url(#ok)"/>
+        <text class="lbl" x="505" y="113" text-anchor="middle">ölçümler</text>
+        <path class="line" d="M558,180 L452,180" marker-end="url(#ok)"/>
+        <text class="lbl" x="505" y="202" text-anchor="middle">komutlar</text>
+        <path class="line" d="M740,150 L768,150" marker-end="url(#ok)"/>
+      </svg>
+      <figcaption>Arduino ölçümleri saniyede yaklaşık 20 kez bilgisayara gönderir. Bilgisayar da Arduino'ya "LED'i yak", "fanı çalıştır" gibi komutlar yollar; Arduino her komuttan sonra "yaptım" diye cevap verir.</figcaption>
+    </figure>
+
+    <div class="note">
+      <p><b>Program neden donmuyor?</b> Bilgisayardaki program iki işi aynı anda yapar: bir parçası yalnızca Arduino'yu dinler, öbür parçası yalnızca ekranı çizer. Böylece biri yavaşlasa bile öbürü beklemez ve ekran akıcı kalır. Projenin "ileri düzey" kısmı tam olarak bu, ve bunun işe yaradığını ölçerek göstereceğiz.</p>
+    </div>
+  </section>
+
+  <!-- 3. İstenenler -->
+  <section id="istenen" aria-labelledby="istenen-baslik">
+    <h2 id="istenen-baslik">Hocanın istedikleri</h2>
+    <p class="section-intro">Görev metnindeki maddeler, sade hâliyle:</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Temel maddeler</h3>
+        <ol class="req">
+          <li>Arduino ölçümleri USB üzerinden bilgisayara gönderir.</li>
+          <li>Program değerleri anlık gösterir.</li>
+          <li>Kullanıcı sınır (eşik) değerlerini kendisi belirler.</li>
+          <li>Bilgisayardan gönderilen komutları Arduino uygular.</li>
+          <li>Uyarılar ve hatalar ekranda görünür.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>İleri düzey beklenti</h3>
+        <p style="color:var(--text)">Veri okuma ile ekranın yenilenmesi birbirini bekletmemeli.</p>
+        <p style="margin-top:var(--space-1)">Ayrıca ölçülecek:</p>
+        <ol class="req" style="margin-top:4px">
+          <li>Bir mesajın gidip gelmesi ne kadar sürüyor (gecikme)?</li>
+          <li>Ekran saniyede kaç kez yenileniyor?</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Malzemeler -->
+  <section id="malzemeler" aria-labelledby="malzeme-baslik">
+    <h2 id="malzeme-baslik">Malzeme listesi</h2>
+    <p class="section-intro">Çoğu elimizdeki sette var. Eksik çıkanı erken sipariş edelim; en olası eksik fan ve fanı süren küçük modül.</p>
+    <ul class="legend" aria-label="Etiketlerin anlamı">
+      <li><span class="tag tag-z">Gerekli</span> olmadan proje çalışmaz</li>
+      <li><span class="tag tag-o">Önerilen</span> işi kolaylaştırır</li>
+      <li><span class="tag tag-i">İsteğe bağlı</span> vakit kalırsa</li>
+    </ul>
+    <div class="grid mat">
+      <div class="card">
+        <h3>Kart ve bağlantı</h3>
+        <ul>
+          <li><span>Arduino Uno (setteki uyumlu kart)</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>USB kablosu (veri taşıyan)</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Breadboard (delikli bağlantı tahtası)</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Erkek-erkek bağlantı kablosu</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Dişi-erkek bağlantı kablosu</span><span class="tag tag-o">Önerilen</span></li>
+          <li><span>İkinci Arduino kartı</span><span class="tag tag-i">İsteğe bağlı</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Sensörler</h3>
+        <ul>
+          <li><span>Sıcaklık sensörü (LM35)</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Işık sensörü (LDR), 2 adet</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Mesafe sensörü (HC-SR04)</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Daha hassas sıcaklık / ışık sensörü</span><span class="tag tag-i">İsteğe bağlı</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Çalıştırılanlar</h3>
+        <ul>
+          <li><span>LED, en az 3 adet</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Fan + fanı süren modül</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Renkli (RGB) LED</span><span class="tag tag-o">Önerilen</span></li>
+          <li><span>Buzzer (aktif tip)</span><span class="tag tag-i">İsteğe bağlı</span></li>
+        </ul>
+        <p class="warn-line">Fan için en kolayı hazır "L9110 fan modülü". Fan hiçbir zaman Arduino'ya doğrudan bağlanmaz.</p>
+      </div>
+      <div class="card">
+        <h3>Küçük parçalar ve araç</h3>
+        <ul>
+          <li><span>Dirençler (220 Ω, 10 kΩ, 100 kΩ)</span><span class="tag tag-z">Gerekli</span></li>
+          <li><span>Kondansatör (gürültüye karşı)</span><span class="tag tag-o">Önerilen</span></li>
+          <li><span>Multimetre (ekipte bir tane)</span><span class="tag tag-o">Önerilen</span></li>
+        </ul>
+        <p class="warn-line">Tam liste ve adetler: <a href="../fizibilite/malzeme-listesi.md">malzeme-listesi.md</a></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Yapılacak işler -->
+  <section id="isler" aria-labelledby="isler-baslik">
+    <h2 id="isler-baslik">Yapılacak işler</h2>
+    <p class="section-intro">İş beş aşamada ilerliyor. Her aşama kendi başına çalışan bir sonuç bırakır; önce görevin bütün maddeleri basit hâliyle çalışır, sonra güçlendirilir.</p>
+    <ol class="steps">
+      <li>
+        <span class="num" aria-hidden="true">0</span>
+        <div class="card">
+          <h3>Hazırlık</h3>
+          <ul>
+            <li>Mesaj kurallarını (protokol) ve ortak çalışma kurallarını okuyup onaylamak</li>
+            <li>Gereken programları kurmak (herkes kendi işine gerekeni)</li>
+            <li>Devreyi kurmak, her sensörü tek tek denemek</li>
+          </ul>
+          <p class="done"><b>Bitti sayılır:</b> üç sensör doğru değer veriyor, kurallar onaylı.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num" aria-hidden="true">1</span>
+        <div class="card">
+          <h3>İlk çalışan sürüm</h3>
+          <ul>
+            <li>Arduino ölçümleri düzenli olarak göndermeye başlar</li>
+            <li>"Sahte Arduino": kart yokken onun yerine veri üreten küçük program</li>
+            <li>Programın ilk hâli: bağlanır, veriyi okur, ekranda bir grafik çizer</li>
+          </ul>
+          <p class="done"><b>Bitti sayılır:</b> veri hem gerçek karttan hem sahte Arduino'dan ekrana akıyor.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num" aria-hidden="true">2</span>
+        <div class="card">
+          <h3>Görevin bütün maddeleri</h3>
+          <ul>
+            <li>Üç canlı grafik, sınır değeri girme ve uyarı</li>
+            <li>LED ve fan düğmeleri; Arduino'nun komutları uygulaması</li>
+            <li>Hataların gösterilmesi (sensör bozuldu, kablo çıktı)</li>
+            <li>Gecikmenin ve ekran yenileme hızının ölçülmesi</li>
+          </ul>
+          <p class="done"><b>Bitti sayılır:</b> hocanın istediği her madde tek tek denendi ve çalışıyor.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num" aria-hidden="true">3</span>
+        <div class="card">
+          <h3>Güçlendirme</h3>
+          <ul>
+            <li>Karşılaştırma deneyi: "donan" ve "donmayan" program aynı koşulda ölçülür</li>
+            <li>Otomatik mod: sıcaklık artınca fanı Arduino kendisi açar</li>
+            <li>Güvenli durum: kablo çıkarsa fan kendiliğinden kapanır</li>
+            <li>Yarım saatlik dayanıklılık denemesi</li>
+          </ul>
+          <p class="done"><b>Bitti sayılır:</b> karşılaştırma grafikleri hazır, sistem 30 dakika sorunsuz çalışıyor.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num" aria-hidden="true">4</span>
+        <div class="card">
+          <h3>Teslim</h3>
+          <ul>
+            <li>Rapor (herkes kendi kısmını yazar)</li>
+            <li>Sunum ve canlı gösteri provası</li>
+          </ul>
+          <p class="done"><b>Bitti sayılır:</b> 5 dakikalık gösteri aksamadan prova edildi.</p>
+        </div>
+      </li>
+    </ol>
+    <p class="section-intro" style="margin-top:0">Aşamalar sırayla ilerler; süreyi ve kimin ne yapacağını ekip belirler. Ayrıntılı plan: <a href="../is-plani.md">is-plani.md</a></p>
+  </section>
+
+  <!-- 6. Başlamadan önce -->
+  <section id="baslamadan" aria-labelledby="baslamadan-baslik">
+    <h2 id="baslamadan-baslik">Başlamadan önce</h2>
+    <div class="card">
+      <ul class="checklist">
+        <li>Mesaj kuralları ve ortak çalışma kuralları üç kişi tarafından onaylanır</li>
+        <li>Setteki malzemeler listeyle karşılaştırılır; eksikler (özellikle fan) sipariş edilir</li>
+        <li>Herkes kendi işine gereken programları kurar</li>
+        <li>Ortak GitHub deposu açılır, herkes eklenir</li>
+      </ul>
+      <p class="done" style="margin-top:var(--space-2)">Adım adım kurulum ve "doğru mu?" kontrolleri: <a href="ilk-adimlar.md">ilk-adimlar.md</a></p>
+    </div>
+  </section>
+
+  <!-- 7. Belgeler -->
+  <section id="belgeler" aria-labelledby="belgeler-baslik">
+    <h2 id="belgeler-baslik">Hangi belge ne işe yarar?</h2>
+    <p class="section-intro">Bu sayfa yalnızca özet. Ayrıntı aşağıdaki belgelerde:</p>
+    <table>
+      <thead><tr><th scope="col">Belge</th><th scope="col">Ne zaman bakılır</th></tr></thead>
+      <tbody>
+        <tr><td><a href="../README.md">README</a></td><td>Depoya ilk girişte; neyin nerede olduğu</td></tr>
+        <tr><td><a href="ilk-adimlar.md">İlk Adımlar</a></td><td>Projeye başlarken: kurulum, ilk gün, sık sorunlar</td></tr>
+        <tr><td><a href="protokol.md">Protokol</a></td><td>Arduino ile bilgisayarın mesaj kuralları</td></tr>
+        <tr><td><a href="baglam-paketi.md">Bağlam paketi</a></td><td>Yapay zekaya kod yazdırırken; bağlantı (pin) planı</td></tr>
+        <tr><td><a href="../is-plani.md">İş planı</a></td><td>Aşamalar, sıra, ekip kuralları</td></tr>
+        <tr><td><a href="../fizibilite/malzeme-listesi.md">Malzeme listesi</a></td><td>Malzeme kontrolü ve sipariş</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+</main>
+
+<footer>
+  Gerçek Zamanlı Sensör İzleme ve Kontrol Paneli · Proje özeti · Aralık 2026
+</footer>
+
+</body>
+</html>

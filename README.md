@@ -15,6 +15,7 @@ Arduino Uno'ya bağlı sıcaklık, ışık ve mesafe sensörlerinin değerlerini
 | Arıyorsan | Dosya |
 |---|---|
 | Projenin özü, kurulum, ilk gün | [docs/ilk-adimlar.md](docs/ilk-adimlar.md) |
+| Tek sayfalık görsel özet: sistem şeması, malzemeler, yapılacak işler (sunumda da kullanılabilir) | [docs/proje-ozeti.html](docs/proje-ozeti.html) (GitHub bunu kod olarak gösterir; indirip tarayıcıda açın) |
 | Arduino ile bilgisayarın mesaj kuralları | [docs/protokol.md](docs/protokol.md) |
 | Teknik kararlar, pin planı, klasör ve dosya adları, kod kuralları, yapay zekaya verilecek metin | [docs/baglam-paketi.md](docs/baglam-paketi.md) |
 | Aşamalar, sıra, ekip çalışma kuralları, teslim öncesi kontrol | [is-plani.md](is-plani.md) |
