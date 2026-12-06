@@ -61,7 +61,8 @@ Her adımın sonunda **"Doğru mu?"** satırı var: o satırdaki sonucu görüyo
 ### 3.1 Herkes: GitHub ve depo
 1. [github.com](https://github.com) üzerinde hesap aç (varsa geç). Kullanıcı adını ekibe söyle; depoya eklenmen gerekiyor.
 2. Depoyu bilgisayarına indir. En kolay yol **GitHub Desktop**: kur, hesabınla gir, *File → Clone repository* ile ekibin deposunu seç.
-   Komut satırını seviyorsan: Git'i kur, sonra `git clone <depo adresi>`.
+   Komut satırını seviyorsan: Git'i kur, sonra `git clone https://github.com/bahadir-aktas/mikrodenetleyici-sensor-proje.git`.
+   Depo adresi: https://github.com/bahadir-aktas/mikrodenetleyici-sensor-proje (açık depo; okumak için üye olmak gerekmez, değişiklik göndermek için davet gerekir).
 
 **Doğru mu?** Bilgisayarında proje klasörü var ve içinde `README.md` ile `docs` klasörü görünüyor.
 

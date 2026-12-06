@@ -123,7 +123,7 @@ Görevlerin kimlikleri: **50 görev** `G01`–`G48`, `G50`, `G51` (`G49` kullan�
 - **Kabul ölçütü** (isterin karşılandığını gösteren test): her isterin ölçütü `fizibilite/2-isterler-fizibilitesi.md` bölüm 2.2'deki tablolarda, "Kabul ölçütü" sütununda. İstem şablonundaki "Kabul testi" satırına buradan kopyalanır.
 - **"Bitti" tanımı** (bir iş ancak hepsi sağlanınca biter): (1) kabul ölçütü sağlandı ve nasıl denendiği yazıldı; (2) yapan dışında bir ekip üyesi denedi; (3) kod GitHub'a gönderildi, kayıt mesajında görev ve ister kimliği var; (4) kod kontrol listesi (bölüm 6) geçti; (5) protokol değiştiyse önce `docs/protokol.md` güncellendi ve ekibe duyuruldu.
 - İster grupları: `ARD` Arduino · `ILT` protokol · `BAG` bağlantı · `GOS` gösterim · `ESK` eşik/alarm · `KMT` komut · `HAT` hata · `MIM` mimari · `OLC` ölçüm · `KAY` kayıt · `TST` test · `DOK` belge
-- GitHub kayıt (commit) mesajı biçimi: `G19 / ARD-07: mesafe sensörü hata kodu`
+- GitHub kayıt (commit) mesajı biçimi: `G19 / ARD-07: mesafe sensörüne zaman aşımı eklendi`
 
 ## 8. İstem şablonu
 Köşeli parantezli yerleri doldurun, kalanı olduğu gibi bırakın.

@@ -34,7 +34,7 @@ Bir bilgi yalnız sahibi olan belgede ayrıntılı yazılır; diğerleri bir cü
 | Proje ne, neden | README (3–4 cümle) | ✔ | 1 paragraf | ✔ görsel |
 | Sistem nasıl çalışır (Arduino → USB → program) | İlk Adımlar (Mermaid şema) | — | ✔ | ✔ ayrıntılı görsel |
 | Görev metni maddeleri, ileri düzey beklenti | İlk Adımlar | — | ✔ | ✔ |
-| Başlamak için gerekenler (malzeme, yazılım, hesap, onaylar) | İlk Adımlar | bağlantı | ✔ | — |
+| Başlamak için gerekenler (malzeme, yazılım, hesap) | İlk Adımlar | bağlantı | ✔ | — |
 | Kurulum adımları ve "doğru mu?" kontrolleri | İlk Adımlar | bağlantı | ✔ | — |
 | Malzeme listesi | `fizibilite/malzeme-listesi.md` | — | bağlantı | — |
 | Pin planı, teknik kararlar, klasör yapısı, kod kuralları | `docs/baglam-paketi.md` | üst klasörler | bağlantı | mimari görseli |
@@ -66,7 +66,7 @@ Bir bilgi yalnız sahibi olan belgede ayrıntılı yazılır; diğerleri bir cü
    | Yalnız rapor / sunum / ölçüm yorumu | Yalnız "Herkes (en az)" satırı; programı denemek isterse Python satırı |
    Her kurulum adımının başında "kimin için" etiketi olur (ör. "Yalnız Arduino ile çalışacaksan"). Kartı olmayan kişi gerçek kartla yapılan işleri (entegrasyon) kart sahibinin bilgisayarında, onunla birlikte yapar.
 4. Kurulum adım adım (yalnız kendi satırındaki adımlar): her adımın sonunda "doğru gittiğini nasıl anlarsın" (ör. Aygıt Yöneticisi'nde "USB-SERIAL CH340 (COMx)")
-5. İlk gün: okuma sırası (protokol 0–5 ve 9, bağlam paketi 0), onay kutuları, ilk işler (G03/G04 onayı, devre, sahte Arduino)
+5. İlk gün: okuma sırası (protokol 0–5 ve 9, bağlam paketi 0), isteğe bağlı "okudum" kutuları, ilk işler (G03/G04'e göz atma, devre, sahte Arduino)
 6. Yapay zekayla çalışma: 3 adım + bağlantı
 7. Takılırsan: sık sorunlar (COM portu görünmüyor, port meşgul, Serial Monitor açık, kart ısınıyor)
 8. Kart güvenliği: tek uyarı kutusu

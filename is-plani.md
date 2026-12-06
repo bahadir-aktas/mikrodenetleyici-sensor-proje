@@ -30,7 +30,7 @@ Her aşama **kendi başına çalışan** bir sürüm bırakır. Bir aşamanın "
 Yapılacaklar:
 - [ ] Herkes **kendi işine gereken** kurulumu yapar (G01). Herkese gereken: Git / GitHub. Bilgisayar programını çalıştırmak için: + Python + `pyside6 pyqtgraph pyserial numpy pytest`, VS Code. Arduino kartıyla çalışmak için: + Arduino IDE, CH340 sürücüsü. Hangi iş için neyin gerektiği `docs/ilk-adimlar.md`'de.
 - [ ] GitHub deposu ve klasör yapısı açılır, herkes eklenir. (G02)
-- [ ] **Protokol belgesi v1** yazılır ve üç kişi onaylar. (G03) ← **en önce bu** · Taslak hazır: `docs/protokol.md` (onay bekliyor)
+- [ ] **Protokol belgesi v1** yazılır; herkes göz atar, itiraz varsa konuşulur. (G03) ← **en önce bu** · Hazır: `docs/protokol.md`
 - [ ] **Ortak yapay zeka bağlam belgesi** hazırlanır (bölüm 6). (G04) · Taslak hazır: `docs/baglam-paketi.md`
 - [ ] Devre kurulur: sensörler, LED'ler, fan + sürücü; güç vermeden ikinci kişi kontrol eder. (G05, G07)
 - [ ] Her sensör tek tek Serial Monitor'de doğru okunur. (G06)

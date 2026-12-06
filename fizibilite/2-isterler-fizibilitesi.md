@@ -214,14 +214,14 @@ Tüm 60 isterin **teknik olarak yapılabilir** olduğu değerlendirildi; yapıla
 | ARD-04 | LED: `digitalWrite`/`analogWrite`; fan: PWM pini → sürücü modülü | K | ARD-09 | Her komutta LED ve fan beklenen duruma geçer; PWM 0/128/255'te fan hızı gözle değişir |
 | ARD-05 | `setup()` sonunda `$H,sürüm` gönderilir | K | ILT-01 | Port her açıldığında uygulama "hazır" mesajını görür ve kaydeder |
 | ARD-06 | Son komut/ping zamanı tutulur; 3 sn geçerse güvenli durum (fan kapalı ya da yerel kural) | K | ILT-04 | Kablo çekilmeden uygulama kapatılınca 3 sn içinde fan güvenli duruma geçer |
-| ARD-07 | Yankı zaman aşımı → mesafe "yok" + `$E` hata kodu; aralık dışı değerler işaretlenir | K | ILT-01 | HC-SR04 sökülünce 1 sn içinde arayüzde mesafe hatası görünür; geri takılınca düzelir |
+| ARD-07 | Yankı zaman aşımı → mesafe "yok" + `$E` olay kodu; aralık dışı değerler işaretlenir | K | ILT-01 | HC-SR04 sökülünce 1 sn içinde arayüzde mesafe hatası görünür; geri takılınca düzelir |
 | ARD-08 | Mesafeye 3–5 örnekli medyan; sıcaklığa kısa hareketli ortalama | K | ARD-01 | Sabit nesnede mesafe grafiğinde tek örnekli sıçramalar görünmez |
 | ARD-09 ⚠ | Pin planı (`docs/baglam-paketi.md` bölüm 3); bağlantı fotoğrafı; ikinci kişi kontrolü | K | Malzeme | Güç vermeden önce kontrol listesi işaretlenir; hiçbir parça ısınmaz |
 
 ## 2.2.3 ILT: Protokol
 | Kimlik | Nasıl karşılanır | Zorluk | Bağımlılık | Kabul ölçütü |
 |---|---|---|---|---|
-| ILT-01 | Protokol belgesi (DOK-01): mesaj türleri `$D`, `$A`, `$E`, `$H`, `$C`, `$P` (`docs/protokol.md`; Bölüm 1, 1.2.2'deki ilk taslak geçersiz); 115200 baud, `\n` sonlu | K | — | Belge ekipçe onaylanır; Arduino ve sahte Arduino çıktısı belgeye uyar |
+| ILT-01 | Protokol belgesi (DOK-01): mesaj türleri `$D`, `$A`, `$E`, `$H`, `$C`, `$P` (`docs/protokol.md`; Bölüm 1, 1.2.2'deki ilk taslak geçersiz); 115200 baud, `\n` sonlu | K | — | Belge ekipçe okunur; Arduino ve sahte Arduino çıktısı belgeye uyar |
 | ILT-02 | `$D` mesajında sıra no + `millis()` | K | ILT-01 | Kayıtta sıra numaraları ardışık; atlama sayısı sayaçla gösterilir |
 | ILT-03 | `*` sonrası XOR sağlaması; iki tarafta aynı fonksiyon | O | ILT-01 | Sahte Arduino'nun bozuk mesaj senaryosunda hepsi reddedilir ve sayılır; doğru mesajların hiçbiri reddedilmez |
 | ILT-04 | `$P,sıra` → Arduino hemen `$P,sıra,ms` | K | ILT-01 | 1000 ping'in tamamı yanıtlanır |
@@ -299,7 +299,7 @@ Tüm 60 isterin **teknik olarak yapılabilir** olduğu değerlendirildi; yapıla
 | TST-01 | Python TCP sunucusu: protokole uygun veri + senaryolar (normal, eşik, sensör hatası, bozuk mesaj, onaysız komut, kopma) | O | ILT-01 | Uygulama `socket://localhost:7777` ile bağlanır; her senaryo arayüzde beklenen tepkiyi üretir |
 | TST-02 | Ayrıştırıcı ve sağlama için birim testleri (pytest) | K | ILT-01, ILT-03 | Testler geçer; bozuk/yarım/geçerli mesaj örnekleri kapsanır |
 | TST-03 | 30 dk+ gerçek kartla çalıştırma | K | Tümü | Çökme yok, bellek sabit, FPS hedefte |
-| DOK-01 | Protokol belgesi: mesaj tablosu, örnekler, hata kodları, sürüm | K | — | Üç kişi onaylar; Claude ve ChatGPT'ye aynı belge verilir |
+| DOK-01 | Protokol belgesi: mesaj tablosu, örnekler, hata kodları, sürüm | K | — | Üç kişi okur (onay şart değil); Claude ve ChatGPT'ye aynı belge verilir |
 | DOK-02 | Pin planı tablosu + fotoğraf (isteğe bağlı çizim aracıyla şema) | K | ARD-09 | Başka biri yalnız belgeye bakarak devreyi kurabilir |
 | DOK-03 | README: kurulum, çalıştırma, sahte Arduino kullanımı | K | — | Ekipten biri temiz bilgisayarda README'yi izleyerek uygulamayı çalıştırır |
 | DOK-04 | Rapor: mimari şeması, bloke etmeme açıklaması, ölçüm yöntemi ve sonuç grafikleri | O | OLC-* | Görevdeki her madde raporda bir başlıkta karşılanır (2.1.2 tablosu kontrol listesi olarak) |

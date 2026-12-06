@@ -39,5 +39,5 @@ Kod yazılınca buraya eklenecek: bağımlılıkların kurulması, sahte Arduino
 ## Birlikte çalışırken
 - **Mesaj kurallarının tek kaynağı protokol belgesi.** Bir şey değişecekse önce belge değişir, ekibe haber verilir, sonra kod.
 - Herkes kendi işi için ayrı bir dal (branch) açar, bitince birleştirme isteği (pull request) gönderir. Başka biri bakıp onaylar.
-- Kayıt (commit) mesajında görev ve ister kimliği yazılır: `G19 / ARD-07: mesafe sensörü hata kodu`
+- Kayıt (commit) mesajında görev ve ister kimliği yazılır: `G19 / ARD-07: mesafe sensörüne zaman aşımı eklendi`
 - Ayrıntı: [is-plani.md](is-plani.md) bölüm 5.
