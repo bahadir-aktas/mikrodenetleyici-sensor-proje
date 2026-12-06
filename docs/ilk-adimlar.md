@@ -108,7 +108,7 @@ Ekranda `tamam` yazıyorsa kurulum bitti.
 ---
 
 ## 5. Yapay zekayla çalışma (Claude / ChatGPT)
-1. Yeni bir sohbet aç. Önce [baglam-paketi.md](baglam-paketi.md), sonra [protokol.md](protokol.md) dosyasının **tamamını** yapıştır.
+1. ChatGPT'de ya da Claude'da bir **Proje** aç ve [baglam-paketi.md](baglam-paketi.md) ile [protokol.md](protokol.md) dosyalarını bir kez yükle. Sonra her iş için o projede yeni sohbet aç. (Proje özelliği yoksa iki dosyayı sohbetin başına yapıştır.)
 2. Bağlam paketinin 8. bölümündeki **istem şablonunu** kendi işine göre doldurup gönder.
 3. Gelen kodu bağlam paketinin 6. bölümündeki **kontrol listesiyle** kontrol et ve kabul testini kendin yap. Anlamadığın satırı açıklattır; sunumda soru gelebilir.
 

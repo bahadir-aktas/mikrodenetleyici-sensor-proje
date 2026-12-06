@@ -7,14 +7,15 @@ Durum: **taslak (2026-12-06), ekip onayı bekliyor.** Onay: ☐ Kişi 1 · ☐ K
 ## 0. Bu dosya ne işe yarar? (ekip için)
 Üçümüz kodu farklı yapay zeka araçlarıyla yazdıracağız (Claude ve ChatGPT). Her araç kendi bildiği gibi tasarlarsa dosya adları, değişken adları ve mesaj biçimleri birbirini tutmaz, parçalar birleşmez. Bu dosya araçlara **hepimizin aynı kararları** verdiğinden emin olmak için var.
 
-**Nasıl kullanılır:**
-1. Claude ya da ChatGPT'de **yeni bir sohbet** açın.
-2. Önce **bu dosyanın tamamını**, sonra **`docs/protokol.md` dosyasının tamamını** yapıştırın.
+**Nasıl kullanılır (önerilen yol: "Proje" özelliği):**
+1. ChatGPT'de ya da Claude'da bir **Proje** açın (ikisinde de "Projects" adıyla var) ve bu dosya ile **`docs/protokol.md`** dosyasını projeye **bir kez yükleyin**. Projenin talimat kutusuna şunu yazın: "Bu projedeki iki dosyanın kurallarına birebir uy."
+2. Her görev için o projenin içinde **yeni bir sohbet** açın; dosyalar her sohbette otomatik kullanılır, yeniden yapıştırmak gerekmez.
 3. En alttaki **istem şablonunu** (bölüm 8) kendi görevinize göre doldurup gönderin. Doldurulmuş bir örnek de orada.
 4. Gelen kodu **kontrol listesiyle** (bölüm 6) kontrol edin ve kabul testini kendiniz yapın.
-5. Sohbet çok uzarsa ya da araç kurallardan sapmaya başlarsa yeni sohbet açıp 1. adımdan başlayın.
+5. Sohbet çok uzarsa ya da araç kurallardan sapmaya başlarsa projede yeni sohbet açın.
+6. **Bu iki dosya değişince** projedeki eski kopyayı silip yenisini yükleyin; araç ne yüklüyse onu kullanır.
 
-İpucu: Kullandığınız araçta "proje" ya da benzeri bir özellik varsa bu iki dosyayı oraya bir kez yükleyebilirsiniz; o zaman her sohbette yeniden yapıştırmak gerekmez.
+Proje özelliği yoksa: yeni sohbet açın, önce bu dosyanın tamamını, sonra `docs/protokol.md` dosyasının tamamını yapıştırın, sonra 3. adımdan devam edin.
 
 **Bu dosyadaki kararlar ekipçe değiştirilir.** Değişiklik gerekiyorsa önce bu dosya güncellenir (en alttaki değişiklik kaydına yazılır), herkese haber verilir.
 
@@ -178,3 +179,4 @@ mesaj biçimini değiştirme.
 | 1 (taslak) | 2026-12-06 | İlk sürüm |
 | 1 (taslak, anlatım) | 2026-12-06 | Ekip için kullanım adımları, sade açıklamalar, ayrıntılı bağlantı tarifleri ve doldurulmuş istem örneği eklendi. Kararlar değişmedi |
 | 1 (taslak, düzeltme) | 2026-12-06 | Gözden geçirme sonrası: LM35 için A0–GND 100 kΩ direnç; yalnız aktif buzzer; `pulseIn` zaman aşımı 25000 µs ve mesafe 70 ms'de bir; görev sayısı (50 + 5 artı, G49 yok); kabul ölçütlerinin yeri ve "bitti" tanımı eklendi; "hata kodu" yerine "sensör hata maskesi" |
+| 1 (taslak, kullanım) | 2026-12-06 | Kullanım yolu: dosyalar ChatGPT/Claude "Proje" özelliğine bir kez yüklenir (önerilen); yapıştırma yedek yol. Kurallar değişmedi |
