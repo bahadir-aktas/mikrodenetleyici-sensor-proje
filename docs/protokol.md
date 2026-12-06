@@ -1,6 +1,6 @@
 # Seri Haberleşme Protokolü — v1
 Proje: Gerçek Zamanlı Sensör İzleme ve Kontrol Paneli
-Durum: **taslak v1 (2026-12-06), ekip onayı bekliyor.** Onay: ☐ Kişi 1 · ☐ Kişi 2 · ☐ Kişi 3
+Durum: **geçerli, v1 (2026-12-06).** Okuyunca isterseniz işaretleyin (zorunlu değil): ☐ Kişi 1 · ☐ Kişi 2 · ☐ Kişi 3. Katılmadığınız bir kural varsa ekibe söyleyin; değişiklik önce bu belgeye yazılır.
 (İş planındaki karşılığı: görev G03; isterler DOK-01, ILT-01…05)
 
 ---

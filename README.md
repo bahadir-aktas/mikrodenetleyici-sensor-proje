@@ -4,7 +4,7 @@ Arduino Uno'ya bağlı sıcaklık, ışık ve mesafe sensörlerinin değerlerini
 
 Üç kişilik bir ders projesi. Kodun büyük kısmı yapay zeka araçlarıyla (Claude, ChatGPT) yazılıyor. Ortak kurallar bu depodaki belgelerde.
 
-**Durum:** Planlama bitti, protokol ve ortak kurallar ekip onayında. Kod yazımı başlıyor.
+**Durum:** Planlama bitti, protokol ve ortak kurallar hazır. Kod yazımı başlıyor.
 
 ---
 

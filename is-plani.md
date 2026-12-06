@@ -31,12 +31,12 @@ Yapılacaklar:
 - [ ] Herkes **kendi işine gereken** kurulumu yapar (G01). Herkese gereken: Git / GitHub. Bilgisayar programını çalıştırmak için: + Python + `pyside6 pyqtgraph pyserial numpy pytest`, VS Code. Arduino kartıyla çalışmak için: + Arduino IDE, CH340 sürücüsü. Hangi iş için neyin gerektiği `docs/ilk-adimlar.md`'de.
 - [ ] GitHub deposu ve klasör yapısı açılır, herkes eklenir. (G02)
 - [ ] **Protokol belgesi v1** yazılır ve üç kişi onaylar. (G03) ← **en önce bu** · Taslak hazır: `docs/protokol.md` (onay bekliyor)
-- [ ] **Ortak yapay zeka bağlam belgesi** hazırlanır (bölüm 6). (G04) · Taslak hazır: `docs/baglam-paketi.md` (onay bekliyor)
+- [ ] **Ortak yapay zeka bağlam belgesi** hazırlanır (bölüm 6). (G04) · Taslak hazır: `docs/baglam-paketi.md`
 - [ ] Devre kurulur: sensörler, LED'ler, fan + sürücü; güç vermeden ikinci kişi kontrol eder. (G05, G07)
 - [ ] Her sensör tek tek Serial Monitor'de doğru okunur. (G06)
 - [ ] Herkes kısa öğrenme deneylerini yapar: `delay`'siz yanıp sönen LED, küçük Qt penceresi + grafik, iş parçacığı denemesi. (G08)
 
-**Bitti koşulu:** Üç sensör Serial Monitor'de makul değer veriyor; LED ve fan elle sürülebiliyor; protokol belgesi onaylı; herkesin bilgisayarında kendi işine gereken araçlar çalışıyor.
+**Bitti koşulu:** Üç sensör Serial Monitor'de makul değer veriyor; LED ve fan elle sürülebiliyor; herkes protokol belgesine göz attı; herkesin bilgisayarında kendi işine gereken araçlar çalışıyor.
 
 ### Aşama 1: Uçtan uca iskelet
 **Amaç:** Veri Arduino'dan ekrana, doğru mimariyle akıyor (henüz sade).

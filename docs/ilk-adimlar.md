@@ -46,7 +46,7 @@ Herkes her şeyi kurmak zorunda değil. Kart tek olduğu için kartla çalışma
 
 | Ne için | Gerekenler | Kurulum bölümü |
 |---|---|---|
-| **Herkes** | GitHub hesabı, depoyu bilgisayara indirmek, belgeleri okuyup onaylamak | 3.1 |
+| **Herkes** | GitHub hesabı, depoyu bilgisayara indirmek, belgelere göz atmak | 3.1 |
 | Bilgisayar programını ya da sahte Arduino'yu yazmak / çalıştırmak | + Python ve paketler, VS Code. *Kart gerekmez* | 3.2 |
 | Arduino kodu yazmak ya da devre kurmak | + Arduino IDE, CH340 sürücüsü, malzemeler | 3.3 |
 | Yalnız rapor, sunum ya da ölçüm sonuçlarını yorumlamak | Yalnız "Herkes" satırı. Programı denemek istersen 3.2 | 3.1 |
@@ -94,12 +94,12 @@ Ekranda `tamam` yazıyorsa kurulum bitti.
 
 ## 4. İlk gün
 **Herkesin okuması önerilenler** (sırası sana kalmış):
-- [protokol.md](protokol.md): 0–5. ve 9. bölümler (kod yazacaksan tamamı). Sonunda **onay kutusu** var.
-- [baglam-paketi.md](baglam-paketi.md): 0. bölüm (yapay zekayla nasıl çalışılacağı). Bunun da onay kutusu var.
+- [protokol.md](protokol.md): 0–5. ve 9. bölümler (kod yazacaksan tamamı). Başında isteğe bağlı bir "okudum" kutusu var.
+- [baglam-paketi.md](baglam-paketi.md): 0. bölüm (yapay zekayla nasıl çalışılacağı). Bunda da aynı kutu var.
 - [is-plani.md](../is-plani.md): 3. bölüm (aşamalar) ve 5. bölüm (ekip kuralları).
 
 **İlk yapılacak işler** (Aşama 0):
-- Protokol belgesini ve bağlam paketini onaylamak. Kod bunlara göre yazılacağı için **en önce bu** gerekiyor.
+- Protokol belgesine ve bağlam paketine göz atmak. Kod bunlara göre yazılacağı için **erken okumak** işe yarar; katılmadığın bir kural varsa ekibe söyle.
 - Malzemeleri kontrol etmek, devreyi kurmak, her sensörü tek tek denemek (kart kimdeyse).
 - Sahte Arduino'yu yazmak (kartı olmayanların beklemeden çalışabilmesi için ilk günlerde lazım).
 

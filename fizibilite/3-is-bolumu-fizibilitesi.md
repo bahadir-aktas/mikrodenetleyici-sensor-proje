@@ -23,7 +23,7 @@ Durum: tamamlandı (2026-12-06).
 |---|---|---|---|---|---|---|
 | G01 | Kurulum, **her üye kendi bilgisayarında, kendi işine gerekeni** (3 × 1,5 sa üst sınır; kartla çalışmayan Arduino IDE ve CH340 kurmaz): Arduino IDE, CH340 sürücüsü, Python + `pyside6 pyqtgraph pyserial numpy pytest`, VS Code, Git/GitHub Desktop | — | 4,5 | — | | ORT |
 | G02 | GitHub deposu, klasör yapısı (`arduino/`, `pc/`, `sahte_arduino/`, `docs/`), `.gitignore`, README iskeleti; üyeleri ekle | DOK-03 | 1 | G01 | | DOK |
-| G03 | **Protokol belgesi v1**: mesaj tablosu (`$D $A $E $H $C $P`), alanlar, örnek satırlar, sağlama hesabı, hata kodları, sürüm. Üç kişi okuyup onaylar (+2 × 0,5 sa) | DOK-01, ILT-01..04 | 4 | — | | DOK |
+| G03 | **Protokol belgesi v1**: mesaj tablosu (`$D $A $E $H $C $P`), alanlar, örnek satırlar, sağlama hesabı, hata kodları, sürüm. Üç kişi okur; onay şart değil (+2 × 0,5 sa) | DOK-01, ILT-01..04 | 4 | — | | DOK |
 | G04 | **Ortak yapay zeka bağlam belgesi**: proje özeti, teknik kararlar (B1–B6), kod inceleme listesi (2.3.4), "bitti" tanımı, protokol belgesine bağlantı. Herkes kendi aracına (Claude / ChatGPT) bunu verir | — | 1,5 | G03 | | DOK |
 | G05 | Devre kurulumu: LM35, LDR bölücüler (2 adet), HC-SR04, pin planına göre; güç vermeden ikinci kişi kontrolü | ARD-09 | 2,5 | — | ● | DON |
 | G06 | Sensör deneme kodları: her sensör ayrı ayrı Serial Monitor'de; değerlerin makullüğü (termometre, cetvel, el ile ışık kapatma) | ARD-01 | 2 | G05 | ● | DON |

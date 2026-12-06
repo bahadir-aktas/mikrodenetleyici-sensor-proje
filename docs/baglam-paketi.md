@@ -1,5 +1,5 @@
 # Ortak Yapay Zeka Bağlam Paketi — v1
-Durum: **taslak (2026-12-06), ekip onayı bekliyor.** Onay: ☐ Kişi 1 · ☐ Kişi 2 · ☐ Kişi 3
+Durum: **geçerli (2026-12-06).** Okuyunca isterseniz işaretleyin (zorunlu değil): ☐ Kişi 1 · ☐ Kişi 2 · ☐ Kişi 3. Katılmadığınız bir kural varsa ekibe söyleyin; değişiklik önce bu belgeye yazılır.
 (İş planındaki karşılığı: görev G04)
 
 ---

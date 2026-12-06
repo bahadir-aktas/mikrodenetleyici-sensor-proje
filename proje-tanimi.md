@@ -24,7 +24,7 @@ Yapılacak çalışmalar:
 Kararlar netleştikçe buradaki madde işaretlenir. Her madde için öneriler ve gerekçeler: fizibilite/1-proje-fizibilitesi.md (Bölüm 1 Özeti); ekipten beklenen sorular aynı belgede 1.4.4.
 - [x] Sensör modelleri ve eyleyici: LM35, LDR (2), HC-SR04; LED/RGB LED + fan (L9110 modülü ya da 5 V fan + D4184/FR120N)
 - [x] Bilgisayar uygulaması: Python + PySide6 + pyqtgraph + pySerial
-- [x] Seri iletişim protokolü: 115200 baud, sağlamalı / sıra numaralı / onaylı metin satırı (v1 taslağı yazıldı: docs/protokol.md, ekip onayı bekliyor; 1-proje-fizibilitesi.md 1.2.2'deki ilk taslak geçersiz)
+- [x] Seri iletişim protokolü: 115200 baud, sağlamalı / sıra numaralı / onaylı metin satırı (v1 taslağı yazıldı: docs/protokol.md, geçerli; 1-proje-fizibilitesi.md 1.2.2'deki ilk taslak geçersiz)
 - [x] Komut seti ve eşik / alarm: alarm bilgisayarda, otomatik fan kuralı Arduino'da (B2)
 - [x] Engellemeyen mimari: QThread + pySerial okuyucu, zamanlayıcıyla toplu çizim (B3)
 - [x] Ölçüm yöntemi: ping ile RTT, komut gecikmesi, FPS, bloke eden/etmeyen karşılaştırma
