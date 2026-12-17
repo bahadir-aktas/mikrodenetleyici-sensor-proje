@@ -1,13 +1,15 @@
 """Sahte Arduino v2: protokolün Arduino tarafı (G32 / TST-01, KMT-02; faz-4b bölüm 6).
 
 İki bölüm:
-- Davranış testleri yalnız `arduino` fikstürünün verdiği porta bağlanır; Faz 7'de aynı
-  testler gerçek Arduino koduna (sanal Arduino) uygulanır. Sensör değerleri "normal"
-  senaryodaki gibi varsayılır: sıcaklık ≈23–26 °C, ışık ≈55–65 %.
+- Davranış testleri yalnız `arduino` fikstürünün verdiği porta bağlanır ve iki kez koşar:
+  sahte Arduino ve gerçek Arduino kodu (sanal Arduino, Faz 7). Sensör değerleri: sahtede
+  sıcaklık ≈23–26 °C, ışık ≈55–65 %; sanalda 25 °C, %50 (testler ikisine de uyar).
 - Senaryo testleri sahte Arduino'ya özeldir (--senaryo).
 """
+import sys
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 
@@ -26,10 +28,31 @@ from panel.protocol import (
 )
 from sahte_arduino import SCENARIOS, FakeArduino, build_arg_parser
 
+REPO = Path(__file__).resolve().parents[2]
 
-@pytest.fixture
-def arduino() -> Iterator[int]:
-    """Davranış testlerinin bağlandığı port (Faz 7'de sanal Arduino'nun seri portu)."""
+
+@pytest.fixture(scope="module")
+def sanal_board(tmp_path_factory: pytest.TempPathFactory):
+    """Gerçek Arduino kodu (arduino/sensor_panel) sanal Uno'da; modül boyunca tek köprü.
+    Her yeni bağlantıda kart baştan başlar (gerçek Uno gibi), sensörler köprünün varsayılanında
+    (25 °C, %50 ışık, 100 cm)."""
+    sys.path.insert(0, str(REPO / "sanal_arduino"))
+    from sanal import VirtualArduino
+
+    board = VirtualArduino(REPO / "arduino" / "sensor_panel",
+                           build_dir=tmp_path_factory.mktemp("sensor_panel"))
+    board.start()
+    yield board
+    board.close()
+
+
+@pytest.fixture(params=["sahte", "sanal"])
+def arduino(request: pytest.FixtureRequest) -> Iterator[int]:
+    """Davranış testlerinin bağlandığı port: sahte Arduino ve (Faz 7) sanal Arduino'nun seri portu.
+    Aynı testlerin ikisinde de geçmesi, sahte Arduino'nun gerçek kodla birebir davrandığını gösterir."""
+    if request.param == "sanal":
+        yield request.getfixturevalue("sanal_board").serial_port
+        return
     device = FakeArduino(port=0, hello_delay_s=0.1, seed=1)
     device.start()
     yield device.port

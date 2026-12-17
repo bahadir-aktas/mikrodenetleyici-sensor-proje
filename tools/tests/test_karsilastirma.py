@@ -39,3 +39,21 @@ def test_meters_keep_whole_run(qtbot) -> None:
     prepare_meters(win)
     assert win.frames.intervals.window_s is None and win.loop_lag.log.window_s is None
     win.close()
+
+
+def test_comparison_on_virtual_board(qtbot, tmp_path) -> None:
+    """Faz 7 7-11: karşılaştırma derlenmiş Arduino koduyla (sanal Uno) da aynı sonucu verir."""
+    results = run_comparison(seconds=3.0, rate_hz=20, out_dir=tmp_path, source="sanal")
+    thread, blocking = results["thread"], results["bloke"]
+    assert thread["fps_median"] >= 25 and thread["lag_p95_ms"] <= 50
+    assert blocking["fps_median"] < thread["fps_median"] * 0.8
+    conditions, _ = read_csv(tmp_path / "karsilastirma-thread.csv")
+    assert conditions["kaynak"] == "sanal"
+    summary = (tmp_path / "karsilastirma-ozet.csv").read_text(encoding="utf-8")
+    assert "# sanal Arduino" in summary
+
+
+def test_unknown_source_rejected(tmp_path) -> None:
+    import pytest
+    with pytest.raises(ValueError):
+        run_comparison(seconds=3.0, rate_hz=20, out_dir=tmp_path, source="gercek")

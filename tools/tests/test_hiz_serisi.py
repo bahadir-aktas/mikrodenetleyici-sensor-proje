@@ -16,3 +16,14 @@ def test_series_meets_screen_target_at_every_rate(qtbot, tmp_path) -> None:
     lines = [ln for ln in text.splitlines() if not ln.startswith("#")]
     assert lines[0].startswith("secilen_hz;olculen_hz;fps_median")
     assert len(lines) == 1 + len(RATES)
+
+
+def test_series_on_virtual_board(qtbot, tmp_path) -> None:
+    """Faz 7 7-11: aynı seri derlenmiş Arduino koduyla (sanal Uno); hız kart tarafında ayarlanır."""
+    rows = run_series(rates=(20, 100), seconds=2.0, out_dir=tmp_path, source="sanal")
+    for row in rows:
+        assert abs(row["olculen_hz"] - row["secilen_hz"]) <= row["secilen_hz"] * 0.05, row
+        assert row["fps_median"] >= 25, row
+        assert row["rtt_median_ms"] < 50, row
+    text = (tmp_path / "hiz-serisi.csv").read_text(encoding=csvio.ENCODING)
+    assert "# sanal Arduino" in text
