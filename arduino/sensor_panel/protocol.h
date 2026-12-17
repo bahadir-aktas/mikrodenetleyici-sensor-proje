@@ -1,0 +1,57 @@
+// Mesaj biçimi: satır oluşturma, doğrulama kodu, gelen satırı parça parça toplama ve bölme.
+// Kurallar: docs/protokol.md bölüm 3 ve 10. String kullanılmaz, sabit boyutlu char dizileri.
+#pragma once
+
+#include "config.h"
+
+// '$' ile '*' arasındaki karakterlerin XOR'u (protokol 10).
+uint8_t checksumOf(const char *body, uint8_t length);
+
+// Giden satırı kurar: begin('D') → add...() → send(). Alanlar virgülle eklenir.
+class LineBuilder {
+public:
+  void begin(char type);
+  void addUInt(uint32_t value);
+  void addTenths(int16_t valueX10);    // 1 ondalık (24.9); NO_VALUE → boş alan
+  void addInt(int16_t value);          // tam sayı; NO_VALUE → boş alan
+  void addChar(char value);
+  void addText(const char *text);      // komut adı gibi RAM'deki metin
+  void send();                         // "$" + gövde + "*" + 2 hane kod + "\n"
+
+private:
+  void put(char c);
+  void putUInt(uint32_t value);
+  void separator();
+  char body_[OUT_MAX_LEN + 1];
+  uint8_t length_ = 0;
+};
+
+// Gelen baytları her loop() turunda alır; '\n' gelince satırı verir (bekleyen döngü yok).
+enum class LineStatus : uint8_t { NONE, READY, TOO_LONG };
+
+class LineReader {
+public:
+  LineStatus feed(char c);
+  char *line() { return buffer_; }     // READY sonrası geçerli; sonraki feed'e kadar
+
+private:
+  char buffer_[CMD_MAX_LEN + 1];
+  uint8_t length_ = 0;
+  bool overflow_ = false;
+};
+
+// Gelen satırın parçaları: "$C,7,LED,255*27" → fields = {"C", "7", "LED", "255"}.
+const uint8_t MAX_FIELDS = 8;
+
+struct IncomingLine {
+  char *fields[MAX_FIELDS];
+  uint8_t count;
+  bool checksumOk;
+  bool tooManyFields;
+};
+
+// Satırı yerinde böler. '$' ile başlamıyor ya da '*' + 2 hane yoksa false (çöp satır).
+bool splitLine(char *line, IncomingLine &out);
+
+// "42" → 42. Yalnız rakam, boş değil, max'ı aşmıyor; değilse false.
+bool parseUInt(const char *text, uint32_t max, uint32_t &value);

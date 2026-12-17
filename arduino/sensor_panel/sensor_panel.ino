@@ -1,9 +1,72 @@
 // Sensör izleme ve kontrol paneli: Arduino Uno kodu.
-// Şimdilik boş iskelet (Faz 1); asıl kod Faz 7'de yazılır.
 // Mesaj kuralları: docs/protokol.md · pinler ve kurallar: docs/baglam-paketi.md
+// Bu dosyada yalnız setup/loop ve modüllerin çağrısı var; ayrıntılar .h/.cpp dosyalarında.
+// loop() hiçbir yerde beklemez: zamanlama millis()/micros() ile, komutlar parça parça okunur.
+
+#include "config.h"
+#include "protocol.h"
+#include "sensors.h"
+#include "actuators.h"
+#include "commands.h"
+
+static LineReader reader;
+static uint16_t dataSeq = 0;               // 65535'ten sonra 0 (uint16_t taşması)
+static unsigned long sendPeriodUs = 1000000UL / DEFAULT_RATE_HZ;
+static unsigned long nextSendUs = 0;
+
+static void sendHello() {
+  LineBuilder out;
+  out.begin('H');
+  out.addText(PROTOCOL_VERSION);
+  out.addText(FIRMWARE_VERSION);
+  out.send();
+}
+
+static void sendData() {
+  SensorReadings r = sensorsRead();
+  LineBuilder out;
+  out.begin('D');
+  out.addUInt(dataSeq++);
+  out.addUInt(millis());
+  out.addTenths(r.tempX10);
+  out.addInt(r.lightPct);
+  out.addTenths(r.distX10);
+  out.addUInt(ledValue());
+  out.addUInt(fanValue());
+  out.addChar(currentMode());
+  out.addUInt(r.errorMask);
+  out.send();
+}
+
+// Gelen baytlar: o an tamponda ne varsa alınır, satır tamamlanınca işlenir.
+static void pollSerial() {
+  while (Serial.available() > 0) {
+    LineStatus status = reader.feed((char)Serial.read());
+    if (status == LineStatus::READY) handleLine(reader.line());
+    else if (status == LineStatus::TOO_LONG) handleTooLong();
+  }
+}
+
+// Gönderim zamanı: bir sonraki = öncekinin planlanan zamanı + aralık (protokol 10, next += period).
+// Bir aralıktan fazla geride kalınırsa (uzun kesinti) art arda gönderim yerine yeniden hizalanır.
+static void sendIfDue() {
+  unsigned long now = micros();
+  if ((long)(now - nextSendUs) < 0) return;
+  sendData();
+  nextSendUs += sendPeriodUs;
+  if ((long)(now - nextSendUs) >= (long)sendPeriodUs) nextSendUs = now + sendPeriodUs;
+}
 
 void setup() {
+  Serial.begin(SERIAL_BAUD);
+  actuatorsBegin();
+  sensorsBegin();
+  sendHello();
+  nextSendUs = micros();
 }
 
 void loop() {
+  pollSerial();
+  sensorsUpdate(millis());
+  sendIfDue();
 }

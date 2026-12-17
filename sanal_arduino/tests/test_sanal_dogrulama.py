@@ -13,6 +13,7 @@ from sanal import VirtualArduinoError
 LINE_TIMEOUT_S = 3.0
 SPEED_WINDOW_S = 10.0
 SPEED_TOLERANCE = 0.05  # gerçek süreye göre ±%5
+BOOT_DELAY_S = 0.3      # köprüdeki BOOT_DELAY_MS (önyükleyici beklemesi, kısaltılmış)
 
 
 def open_serial(arduino) -> serial.SerialBase:
@@ -116,6 +117,17 @@ def test_5_ultrasonic_echo(run_example) -> None:
         print(f"50 cm yankı süresi: {measured} µs (beklenen {expected_us})")
         arduino.send_control({"yanki": False})
         read_until(port, "ECHO=", lambda s: int(s.split("=")[1]) == 0)
+
+
+def test_7_bootloader_delay_after_connect(run_example) -> None:
+    """Bağlanınca kart hemen çalışmaz (gerçek Uno'da önyükleyici beklemesi): ilk baytlar, pySerial'ın
+    açılışta giriş tamponunu boşaltmasından sonra gelir; yoksa açılış satırı ($H) kaybolabilir."""
+    arduino = run_example("blink_seri")
+    with open_serial(arduino):
+        time.sleep(BOOT_DELAY_S / 2)
+        assert arduino.query_pins()["millis_sim"] == 0
+        time.sleep(BOOT_DELAY_S / 2 + 0.3)
+        assert arduino.query_pins()["millis_sim"] > 0
 
 
 def test_invalid_control_requests_rejected(run_example) -> None:

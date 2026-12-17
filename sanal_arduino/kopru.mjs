@@ -6,7 +6,8 @@
 //   --kontrol:  testlerin senaryo portu; satır başına bir JSON, her isteğe bir JSON cevap
 //   Port 0 verilirse işletim sistemi boş bir port seçer.
 // Hazır olunca standart çıktıya "HAZIR seri=<port> kontrol=<port>" yazar.
-// Seri porta yeni bağlantı gelince işlemci baştan başlar (gerçek kartta port açılınca reset).
+// Seri porta yeni bağlantı gelince işlemci baştan başlar (gerçek kartta port açılınca reset);
+// program BOOT_DELAY_MS sonra çalışmaya başlar (önyükleyici beklemesi).
 // Kontrol istekleri: {"sorgu":"pinler"} → pin durumları ve benzetim saati;
 //   {"a0_volt":0.25}, {"a1_volt":3.1}, {"a2_volt":2.5}, {"mesafe_cm":50}, {"yanki":false} → {"tamam":true}.
 // Pin planı: docs/baglam-paketi.md bölüm 3.
@@ -38,6 +39,10 @@ const ECHO_BIT = 0;                  // D8 = PB0 (HC-SR04 ECHO)
 const ECHO_START_DELAY_US = 250;     // tetikten sonra yankı darbesinin başlaması (HC-SR04 ses patlaması)
 const US_PER_CM = 58;                // HC-SR04 veri sayfası: süre(µs) = mesafe(cm) × 58
 const MAX_VOLT = 5;
+// Port açılınca gerçek Uno önce önyükleyicide bekler (≈1 sn), program sonra başlar. Burada kısaltılmış
+// bir bekleme var: pySerial socket:// açılışta giriş tamponunu boşaltır; kart hemen yazarsa açılış
+// satırı ($H) o boşaltmaya denk gelip kaybolabiliyordu (Faz 7 M1).
+const BOOT_DELAY_MS = 300;
 
 // Sensör senaryosu: yeniden başlamada korunur (kart resetlenince sensörler aynı kalır).
 // Varsayılanlar: 25 °C (LM35 0,25 V), orta ışık (2,5 V), 100 cm, yankı var.
@@ -88,7 +93,7 @@ function createMachine() {
     portD: new AVRIOPort(cpu, portDConfig),
     usart: new AVRUSART(cpu, usart0Config, CLOCK_HZ),
     adc: new AVRADC(cpu, adcConfig),
-    startWallMs: performance.now(),
+    startWallMs: performance.now() + BOOT_DELAY_MS,   // o ana kadar step() çevrim işletmez
   };
   m.usart.onByteTransmit = (value) => txBuffer.push(value);
   m.usart.onRxComplete = feedRx;

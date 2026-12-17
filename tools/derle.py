@@ -27,11 +27,22 @@ class CompileError(RuntimeError):
 
 @dataclass(frozen=True)
 class CompileResult:
-    """Derleme sonucu: .hex yolu ve bellek kullanımı (bayt)."""
+    """Derleme sonucu: .hex yolu, bellek kullanımı (bayt) ve kodun kendi uyarıları (yoksa boş)."""
 
     hex_path: Path
     flash_bytes: int
     ram_bytes: int
+    warnings: str = ""
+
+
+def sketch_warnings(compiler_err: str) -> str:
+    """Derleyici çıktısından uyarı satırlarını ayıklar; Arduino çekirdeğinin (hardware/) kendi uyarıları sayılmaz."""
+    lines = []
+    for line in compiler_err.splitlines():
+        normalized = line.replace("\\", "/")
+        if "warning:" in line and "/hardware/" not in normalized:
+            lines.append(line.strip())
+    return "\n".join(lines)
 
 
 def find_cli() -> Path:
@@ -54,6 +65,7 @@ def compile_sketch(sketch_dir: Path, output_dir: Path | None = None) -> CompileR
         str(find_cli()), "compile",
         "--fqbn", FQBN_UNO,
         "--output-dir", str(output_dir),
+        "--warnings", "all",
         "--format", "json",
         str(sketch_dir),
     ]
@@ -69,7 +81,8 @@ def compile_sketch(sketch_dir: Path, output_dir: Path | None = None) -> CompileR
     hex_path = output_dir / f"{sketch_dir.name}.ino.hex"
     if not hex_path.exists():
         raise CompileError(f".hex dosyası oluşmadı: {hex_path}")
-    return CompileResult(hex_path=hex_path, flash_bytes=sizes["text"], ram_bytes=sizes["data"])
+    return CompileResult(hex_path=hex_path, flash_bytes=sizes["text"], ram_bytes=sizes["data"],
+                         warnings=sketch_warnings(report.get("compiler_err", "")))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(result.hex_path)
     print(f"Flash: {result.flash_bytes} bayt · RAM: {result.ram_bytes} bayt")
+    if result.warnings:
+        print(f"Uyarılar:\n{result.warnings}")
     return 0
 
 

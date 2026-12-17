@@ -1,0 +1,49 @@
+// Pinler ve adı olan sabitler. Pin planı: docs/baglam-paketi.md bölüm 3.
+// Zamanlama ve sınırlar: docs/protokol.md bölüm 2, 6, 7, 10.
+#pragma once
+
+#include <Arduino.h>
+
+// --- Sürümler (protokol 5.1, $H) ---
+#define PROTOCOL_VERSION "1"
+#define FIRMWARE_VERSION "0.1.0"
+
+// --- Seri bağlantı ---
+const unsigned long SERIAL_BAUD = 115200;
+const uint8_t CMD_MAX_LEN = 48;        // bilgisayardan gelen en uzun satır ('\n' hariç)
+const uint8_t OUT_MAX_LEN = 80;        // Arduino'nun gönderdiği en uzun satır
+
+// --- Pinler ---
+const uint8_t PIN_TEMP = A0;           // LM35 (A0-GND arası 100 kΩ)
+const uint8_t PIN_LIGHT = A1;          // LDR 1 bölücü
+const uint8_t PIN_TRIG = 7;            // HC-SR04 TRIG
+const uint8_t PIN_ECHO = 8;            // HC-SR04 ECHO
+const uint8_t PIN_LED = 6;             // ana LED (PWM)
+const uint8_t PIN_FAN_PWM = 5;         // fan: MOSFET SIG ya da L9110 INA (PWM)
+const uint8_t PIN_FAN_DIR = 4;         // L9110 INB: sürekli LOW
+
+// --- Zamanlama ---
+const uint8_t DEFAULT_RATE_HZ = 20;            // açılış veri hızı (protokol 7)
+const unsigned long DIST_PERIOD_MS = 70;       // mesafe ölçüm aralığı (protokol 6)
+const unsigned long ECHO_TIMEOUT_US = 25000;   // pulseIn zaman aşımı (≈4,3 m)
+const unsigned long TRIG_PULSE_US = 10;        // HC-SR04 tetik darbesi
+const unsigned long FAILSAFE_MS = 3000;        // güvenli duruma geçiş (protokol 6)
+
+// --- Ölçüm dönüşümleri ---
+const uint16_t ADC_MAX = 1023;
+const uint16_t VREF_MV = 5000;                 // LM35: 10 mV/°C → onda bir °C = mV
+const uint16_t ECHO_US_PER_CM_X10 = 580;       // HC-SR04: süre(µs) = mesafe(cm) × 58 → onda bir cm için ×10
+
+// --- Geçerli aralıklar (onda bir birim; dışı boş gönderilir, protokol 5.1) ---
+const int16_t TEMP_MIN_X10 = 20;               // 2,0 °C
+const int16_t TEMP_MAX_X10 = 1100;             // 110,0 °C
+const int16_t DIST_MIN_X10 = 20;               // 2,0 cm
+const int16_t DIST_MAX_X10 = 4000;             // 400,0 cm
+
+// --- Sensör hata maskesi (protokol 5.1) ---
+const uint8_t MASK_TEMP = 1;
+const uint8_t MASK_LIGHT = 2;
+const uint8_t MASK_DIST = 4;
+
+// "Ölçülemedi" (boş alan) işareti
+const int16_t NO_VALUE = INT16_MIN;

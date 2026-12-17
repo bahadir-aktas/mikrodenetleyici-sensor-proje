@@ -17,6 +17,24 @@ def test_compiles_main_sketch(tmp_path: Path) -> None:
     assert result.ram_bytes > 0
 
 
+def test_warnings_reported(tmp_path: Path) -> None:
+    """Derleme tüm uyarılar açık yapılır; kodun kendi uyarısı sonuçta görünür (7-10)."""
+    sketch = tmp_path / "uyarili"
+    sketch.mkdir()
+    (sketch / "uyarili.ino").write_text("void setup() { int unused_value = 3; }\nvoid loop() {}\n")
+    result = compile_sketch(sketch, tmp_path / "out")
+    assert "unused_value" in result.warnings
+
+
+def test_clean_sketch_has_no_warnings(tmp_path: Path) -> None:
+    """Uyarısız kodda uyarı metni boş (çekirdeğin kendi uyarıları sayılmaz)."""
+    sketch = tmp_path / "temiz"
+    sketch.mkdir()
+    (sketch / "temiz.ino").write_text("void setup() {}\nvoid loop() {}\n")
+    result = compile_sketch(sketch, tmp_path / "out")
+    assert result.warnings == ""
+
+
 def test_broken_sketch_raises(tmp_path: Path) -> None:
     """Derlenemeyen kod hata fırlatmalı, derleyici mesajı hatada görünmeli."""
     sketch = tmp_path / "bozuk"
