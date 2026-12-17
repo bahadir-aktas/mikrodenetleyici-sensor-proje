@@ -38,6 +38,7 @@ MODES = (READER_THREAD, READER_BLOCKING)
 MODE_LABEL = {READER_THREAD: "QThread (önerilen)", READER_BLOCKING: "ana iş parçacığında (bloke eden)"}
 MODE_COLOR = {READER_THREAD: (40, 167, 69), READER_BLOCKING: (217, 83, 79)}
 DEFAULT_SECONDS = 60.0
+MIN_SECONDS = 2.0              # daha kısada saniyelik FPS örneği çıkmaz, özet hesaplanamaz
 DEFAULT_RATE_HZ = 20
 PING_INTERVAL_MS = 50          # deney boyunca saniyede 20 ping
 WARMUP_S = 0.5                 # bağlandıktan sonra ölçüme başlamadan önce
@@ -63,6 +64,14 @@ def _wait_until(condition: Callable[[], bool], timeout_s: float) -> None:
         _wait(0.02)
 
 
+def prepare_meters(win: MainWindow) -> None:
+    """Ölçüm kayıtlarını boşaltır ve 60 sn sınırını kaldırır: özet, FPS dizisi gibi bütün
+    deney süresinden hesaplansın (pencerede canlı gösterim için 60 sn yeterli)."""
+    for log in (win.frames.intervals, win.loop_lag.log):
+        log.clear()
+        log.window_s = None
+
+
 def run_mode(mode: str, seconds: float, rate_hz: int, out_dir: Path) -> dict:
     """Bir modu çalıştırır; CSV'yi yazar, özet ve zaman dizilerini döndürür."""
     device = FakeArduino(port=0, rate_hz=rate_hz, hello_delay_s=0.1, seed=1)
@@ -73,8 +82,7 @@ def run_mode(mode: str, seconds: float, rate_hz: int, out_dir: Path) -> dict:
         win.connect_to(device.url)
         _wait_until(lambda: win.state.last is not None, 5.0)
         _wait(WARMUP_S)
-        win.frames.intervals.clear()
-        win.loop_lag.log.clear()
+        prepare_meters(win)
         fps = SeriesLog(window_s=None)
 
         def sample_fps() -> None:
@@ -128,6 +136,8 @@ def _per_second_p95(items: list[tuple[float, float]], t0: float) -> list[tuple[f
 def run_comparison(seconds: float = DEFAULT_SECONDS, rate_hz: int = DEFAULT_RATE_HZ,
                    out_dir: Path = OUT_DIR) -> dict[str, dict]:
     """İki modu sırayla çalıştırır; özet CSV'yi ve grafiği yazar."""
+    if seconds < MIN_SECONDS:
+        raise ValueError(f"Süre en az {MIN_SECONDS:g} sn olmalı (FPS saniyede bir örneklenir)")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     results = {mode: run_mode(mode, seconds, rate_hz, out_dir) for mode in MODES}

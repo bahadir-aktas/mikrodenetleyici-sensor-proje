@@ -127,3 +127,38 @@ def test_ping_meter_counts_lost() -> None:
     meter._send_next()
     meter._expire(time.perf_counter() + 1.0)
     assert meter.lost == 3 and meter.done()
+
+
+# --- İnceleme düzeltmeleri (2026-12-17 15:20) --------------------------------------------------
+def test_ping_meter_stop_and_wait() -> None:
+    """Bulgu 1: cevap gelmeden ya da süresi dolmadan sonraki ping gönderilmez (kuyruk ölçülmesin)."""
+    sent = []
+
+    def sender():
+        sent.append(len(sent) + 1)
+        return sent[-1], time.perf_counter()
+
+    meter = PingMeter(sender, count=5, interval_ms=1, timeout_s=10.0)
+    meter._on_timer()
+    meter._on_timer()
+    meter._on_timer()
+    assert sent == [1]                                  # ilk ping cevapsız: bekleniyor
+
+    class Reply:
+        ping_id = 1
+    meter.on_reply(Reply(), time.perf_counter())
+    meter._on_timer()
+    assert sent == [1, 2]
+
+
+def test_ping_meter_lost_ping_frees_slot() -> None:
+    sent = []
+
+    def sender():
+        sent.append(len(sent) + 1)
+        return sent[-1], time.perf_counter() - 5.0        # çoktan süresi dolmuş
+
+    meter = PingMeter(sender, count=2, interval_ms=1, timeout_s=1.0)
+    meter._on_timer()                                    # 1 gönderildi
+    meter._on_timer()                                    # 1 kayıp → 2 gönderildi
+    assert sent == [1, 2] and meter.lost == 1

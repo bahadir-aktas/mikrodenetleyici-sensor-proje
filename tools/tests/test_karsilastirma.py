@@ -20,3 +20,21 @@ def test_comparison_shows_blocking_is_worse(qtbot, tmp_path) -> None:
     assert "fps_median" in summary
     png = tmp_path / "karsilastirma.png"
     assert png.exists() and png.stat().st_size > 5000
+
+
+def test_comparison_rejects_too_short_duration(tmp_path) -> None:
+    """Bulgu 2: çok kısa süre anlaşılır hatayla reddedilir (özet hesaplanamazdı)."""
+    import pytest
+    with pytest.raises(ValueError):
+        run_comparison(seconds=0.5, rate_hz=20, out_dir=tmp_path)
+
+
+def test_meters_keep_whole_run(qtbot) -> None:
+    """Bulgu 2: deneyde kayıtlar 60 sn ile sınırlanmaz (FPS dizisiyle aynı süreyi kapsar)."""
+    from karsilastirma import prepare_meters
+    from panel.ui.main_window import MainWindow
+    win = MainWindow()
+    qtbot.addWidget(win)
+    prepare_meters(win)
+    assert win.frames.intervals.window_s is None and win.loop_lag.log.window_s is None
+    win.close()

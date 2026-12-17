@@ -81,7 +81,7 @@ class SerialWorker(QObject):
     status = Signal(str)                  # CLOSED / CONNECTING / CONNECTED / LOST
     hello = Signal(object)                # HelloMsg
     data = Signal(object, float)          # DataMsg, varış anı (perf_counter)
-    ack = Signal(object)                  # AckMsg
+    ack = Signal(object, float)           # AckMsg, varış anı (perf_counter; OLC-02)
     event = Signal(object)                # EventMsg
     ping_reply = Signal(object, float)    # PingReply, varış anı
     counters = Signal(dict)               # Counters.as_dict()
@@ -251,7 +251,7 @@ class SerialWorker(QObject):
         elif isinstance(msg, PingReply):
             self.ping_reply.emit(msg, t_arrival)
         elif isinstance(msg, AckMsg):
-            self.ack.emit(msg)
+            self.ack.emit(msg, t_arrival)
         elif isinstance(msg, EventMsg):
             self.event.emit(msg)
         elif isinstance(msg, HelloMsg):

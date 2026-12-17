@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 from panel.measure import read_csv, summarize
 from panel.ui.main_window import MainWindow
 
@@ -151,3 +153,57 @@ def test_unknown_reader_mode_rejected() -> None:
     import pytest
     with pytest.raises(ValueError):
         MainWindow(reader_mode="yok")
+
+
+# --- İnceleme düzeltmeleri (2026-12-17 15:20) --------------------------------------------------
+def test_command_latency_uses_arrival_time(win: MainWindow) -> None:
+    """Bulgu 4: komut gecikmesi onayın porttan geldiği anla hesaplanır (ana döngü işleme anı değil)."""
+    from panel.protocol import AckMsg
+
+    class Spy:
+        def send_command(self, name, *values):
+            return 1
+    win._worker = Spy()
+    win.send_command("LED", 5)
+    sent_at = win.tracker.pending()[0].sent_at
+    win.on_ack(AckMsg(1, True, None), sent_at + 0.012)
+    assert win.command_latency.values() == [pytest.approx(12.0)]
+    win._worker = None
+
+
+def test_disconnect_stops_ping_measurement(qtbot, win: MainWindow, start_fake) -> None:
+    """Bulgu 7 + C1: bağlantı kesilince ölçüm durur, düğme açılır, ölçer okuyucudan ayrılır."""
+    from panel.protocol import PingReply
+    _connect(qtbot, win, start_fake("normal").url)
+    worker = win._worker
+    win.ping_count = 100000
+    win.measure_panel.measure_button.click()
+    qtbot.wait(100)
+    meter = win.ping_meter
+    win.disconnect()
+    assert not meter.running()
+    assert win.measure_panel.measure_button.isEnabled()
+    assert "yarıda" in win.measure_panel.text("rtt")
+    before = len(meter.rtts_ms)
+    meter._outstanding[424242] = time.perf_counter()
+    worker.ping_reply.emit(PingReply(424242, 0), time.perf_counter())
+    assert len(meter.rtts_ms) == before                   # artık bağlı değil
+
+
+def test_finished_measurement_detaches_from_worker(qtbot, win: MainWindow, start_fake) -> None:
+    """C1: biten ölçer okuyucunun ping cevaplarını artık almaz."""
+    from panel.protocol import PingReply
+    _connect(qtbot, win, start_fake("normal").url)
+    win.ping_count = 5
+    win.measure_panel.measure_button.click()
+    qtbot.waitUntil(lambda: win.measure_panel.measure_button.isEnabled(), timeout=3000)
+    meter = win.ping_meter
+    meter._outstanding[424242] = time.perf_counter()
+    win._worker.ping_reply.emit(PingReply(424242, 0), time.perf_counter())
+    assert len(meter.rtts_ms) == 5
+
+
+def test_save_measurements_records_ping_method(qtbot, win: MainWindow, tmp_path) -> None:
+    win.save_measurements(tmp_path / "o.csv")
+    conditions, _ = read_csv(tmp_path / "o.csv")
+    assert conditions["ping_yontemi"].startswith("dur-bekle")

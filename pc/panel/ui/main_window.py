@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QMainWindow, QVB
 from panel.alarms import SENSORS, AlarmState, Threshold, evaluate
 from panel.blocking_reader import BlockingWorker
 from panel.commands import CommandResult, CommandTracker
-from panel.measure import FrameMeter, LoopLagMeter, PingMeter, SeriesLog, summarize, write_csv
+from panel.measure import PING_METHOD, FrameMeter, LoopLagMeter, PingMeter, SeriesLog, summarize, write_csv
 from panel.protocol import AckMsg, DataMsg, EventMsg, HelloMsg
 from panel.reader import CLOSED, CONNECTED, CONNECTING, LOST, SerialWorker, start_worker, stop_worker
 from panel.state import WINDOW_S, PanelState
@@ -102,6 +102,7 @@ class MainWindow(QMainWindow):
         self.loop_lag = LoopLagMeter(parent=self)          # olay döngüsü gecikmesi (MIM-01)
         self.ping_meter: PingMeter | None = None           # son "Ölç" (OLC-01)
         self.ping_count = PING_COUNT
+        self._ping_worker: SerialWorker | None = None      # süren ölçümün bağlı olduğu okuyucu
         self._url = ""
         self._measure_text_at = float("-inf")
         self._worker: SerialWorker | None = None
@@ -204,7 +205,9 @@ class MainWindow(QMainWindow):
 
         İşçi port açmaya çalışıyorsa bitmesi ≈2 sn sürebilir; o zamana kadar iş parçacığı
         _retired listesinde tutulur, geç gelen sinyalleri yok sayılır.
+        Süren ping ölçümü yarıda kesilir.
         """
+        self._end_ping_measurement(interrupted=True)
         if isinstance(self._worker, BlockingWorker):   # bloke eden mod: iş parçacığı yok, hemen durur
             worker, self._worker = self._worker, None
             worker.stop()
@@ -306,11 +309,13 @@ class MainWindow(QMainWindow):
         if self._from_current_worker():
             self.state.on_data(msg, t_arrival)
 
-    @Slot(object)
-    def on_ack(self, msg: AckMsg) -> None:
+    @Slot(object, float)
+    def on_ack(self, msg: AckMsg, t_arrival: float | None = None) -> None:
+        """t_arrival: onayın porttan okunduğu an (okuyucu iş parçacığında); komut gecikmesi
+        bununla hesaplanır, ana döngünün meşguliyeti ölçüme girmez (OLC-02)."""
         if not self._from_current_worker():
             return
-        t = time.perf_counter()
+        t = time.perf_counter() if t_arrival is None else t_arrival
         result = self.tracker.on_ack(msg, t)
         if result is not None:
             if result.latency_s is not None:
@@ -376,19 +381,29 @@ class MainWindow(QMainWindow):
         worker.ping_reply.connect(meter.on_reply)
         meter.finished.connect(self._on_ping_finished)
         self.ping_meter = meter
+        self._ping_worker = worker
         self.measure_panel.set_measuring(True)
         self.measure_panel.set_text("rtt", "ölçülüyor…")
         meter.start()
 
     @Slot()
     def _on_ping_finished(self) -> None:
-        meter = self.ping_meter
+        self._end_ping_measurement(interrupted=False)
+
+    def _end_ping_measurement(self, interrupted: bool) -> None:
+        """Süren ölçümü bitirir: ölçeri durdurur, okuyucudan ayırır, sonucu panele yazar."""
+        meter, worker = self.ping_meter, self._ping_worker
+        if meter is None or worker is None:
+            return                                       # süren ölçüm yok
+        self._ping_worker = None
+        meter.stop()
+        worker.ping_reply.disconnect(meter.on_reply)
         self.measure_panel.set_measuring(False)
-        if meter is None:
-            return
         text = _stats_text(meter.rtts_ms)
         if meter.lost:
             text += f" · kayıp {meter.lost}"
+        if interrupted:
+            text = f"ölçüm yarıda kesildi · {text}"
         self.measure_panel.set_text("rtt", text)
 
     def _refresh_measure_texts(self, now: float) -> None:
@@ -413,6 +428,7 @@ class MainWindow(QMainWindow):
             "okuyucu": self.reader_mode,
             "slow_reader_ms": str(self.reader_options.get("slow_reader_ms", 0)),
             "not": NOTE_SIMULATED if simulated else NOTE_REAL,
+            "ping_yontemi": PING_METHOD,
             **(extra or {}),
         }
         series = {

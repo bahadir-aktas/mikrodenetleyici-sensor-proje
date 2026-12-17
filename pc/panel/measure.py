@@ -19,6 +19,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 WINDOW_S = 60.0                  # canlı dağılımlar için son 60 sn (OLC-03)
 LOOP_LAG_INTERVAL_MS = 10        # olay döngüsü gecikmesi ölçen zamanlayıcının aralığı
 PING_TIMEOUT_S = 1.0             # bu kadar sürede cevaplanmayan ping kayıp sayılır
+PING_METHOD = "dur-bekle (yolda tek ping; sonraki cevap ya da 1 sn zaman aşımından sonra)"
 CSV_COMMENT = "# "
 
 
@@ -132,7 +133,12 @@ def read_csv(path: str | Path) -> tuple[dict[str, str], dict[str, list[tuple[flo
 
 # --- Qt'li ölçerler ------------------------------------------------------------------------------
 class PingMeter(QObject):
-    """Belirli aralıkla ping gönderir, cevapların gidiş-dönüş süresini toplar (OLC-01).
+    """Ping gönderir, cevapların gidiş-dönüş süresini toplar (OLC-01).
+
+    Dur ve bekle: aynı anda yalnız bir ping yoldadır; sonraki ping, cevap geldikten ya da
+    süresi dolduktan sonraki ilk zamanlayıcı turunda gider (en sık interval_ms'de bir).
+    Üst üste ping atılsaydı gerçek kartta (64 baytlık alma belleği, mesafe ölçümünde 25 ms'ye
+    kadar meşgul) ping'ler kuyrukta bekler, ölçülen süre gidiş-dönüş değil kuyruk olurdu.
 
     sender(): (ping numarası, gönderim anı) ya da gönderilemediyse None (SerialWorker.send_ping).
     Cevaplar on_reply'a bağlanır; yalnız bu ölçerin gönderdiği numaralar sayılır (kalp atışı
@@ -172,7 +178,7 @@ class PingMeter(QObject):
     @Slot()
     def _on_timer(self) -> None:
         self._expire(time.perf_counter())
-        if self._sent < self.count:
+        if self._sent < self.count and not self._outstanding:    # dur ve bekle
             self._send_next()
         self._finish_if_done()
 
