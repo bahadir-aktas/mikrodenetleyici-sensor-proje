@@ -1,7 +1,9 @@
-"""Ana pencere: bağlantı paneli, göstergeler, eyleyiciler, grafikler, durum çubuğu (G15, G22, G25).
+"""Ana pencere: bağlantı, göstergeler, eyleyiciler, grafikler, eşik/komut/hata panelleri
+(G15, G22, G23, G24, G25, G26).
 
-Okuyucu işçinin sinyalleri yalnız veri deposuna (PanelState) yazar; ekran 33 ms'lik
-zamanlayıcıyla (≈30 Hz) toplu güncellenir, mesaj başına çizim yapılmaz (MIM-02).
+Okuyucu işçinin sinyalleri yalnız veri deposuna (PanelState) ve komut takipçisine yazar;
+ekran 33 ms'lik zamanlayıcıyla (≈30 Hz) toplu güncellenir, mesaj başına çizim yapılmaz
+(MIM-02). Alarm değerlendirmesi, sensör hata durumu ve onay zaman aşımı da bu turda yapılır.
 """
 from __future__ import annotations
 
@@ -11,16 +13,31 @@ from PySide6.QtCore import QThread, QTimer, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
-from panel.protocol import DataMsg, HelloMsg
+from panel.alarms import SENSORS, AlarmState, Threshold, evaluate
+from panel.commands import CommandResult, CommandTracker
+from panel.protocol import AckMsg, DataMsg, EventMsg, HelloMsg
 from panel.reader import CLOSED, CONNECTED, CONNECTING, LOST, SerialWorker, start_worker, stop_worker
 from panel.state import WINDOW_S, PanelState
-from panel.ui.panels import ActuatorPanel, ConnectionPanel, SensorGauge
+from panel.ui.panels import (
+    EVENT_TEXTS,
+    ActuatorPanel,
+    CommandPanel,
+    ConnectionPanel,
+    ErrorPanel,
+    EventLog,
+    SensorGauge,
+    ThresholdPanel,
+)
 from panel.ui.plots import SensorPlots
 
 WINDOW_TITLE = "Sensör İzleme ve Kontrol Paneli"
 REDRAW_MS = 33                      # ≈30 Hz ekran yenileme
-WINDOW_SIZE = (1200, 800)
+WINDOW_SIZE = (1400, 860)
 LEFT_COLUMN_WIDTH = 260
+RIGHT_COLUMN_WIDTH = 340
+STALE_S = 2.0                       # bu kadar süre veri gelmezse sensörler "veri gelmiyor" (HAT-01)
+BLINK_S = 0.5                       # alarm yazısının yanıp sönme yarım periyodu
+EVENT_FAILSAFE_ON, EVENT_FAILSAFE_OFF = 20, 21
 
 STATUS_VIEW = {
     CLOSED: ("Kapalı", "gray"),
@@ -28,8 +45,16 @@ STATUS_VIEW = {
     CONNECTED: ("Bağlı", "green"),
     LOST: ("Koptu, yeniden deneniyor…", "red"),
 }
+STATUS_LOG = {
+    CLOSED: "Bağlantı kapatıldı",
+    CONNECTED: "Bağlandı",
+    LOST: "Bağlantı koptu, yeniden deneniyor",
+}
 COLOR_HEX = {"gray": "#888888", "yellow": "#e0a800", "green": "#28a745", "red": "#d9534f"}
 STATUS_STYLE = "QLabel {{ background: {color}; color: white; padding: 2px 10px; border-radius: 4px; }}"
+GAUGE_DECIMALS = {"temp": 1, "light": 0, "dist": 1}
+ALARM_TEXT = {AlarmState.HIGH: "ÜST EŞİK AŞILDI", AlarmState.LOW: "ALT EŞİĞİN ALTINDA"}
+ALARM_LOG = {AlarmState.HIGH: "üst eşiği aştı", AlarmState.LOW: "alt eşiğin altına indi"}
 
 
 class MainWindow(QMainWindow):
@@ -40,20 +65,24 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(WINDOW_TITLE)
         self.resize(*WINDOW_SIZE)
         self.state = state if state is not None else PanelState()
+        self.tracker = CommandTracker()
         self._worker: SerialWorker | None = None
         self._thread: QThread | None = None
         self._retired: list[tuple[SerialWorker, QThread]] = []   # durması beklenen eski işçiler
         self._status = CLOSED
         self._status_color = "gray"
+        self._alarms: dict[str, AlarmState] = {name: AlarmState.NO_DATA for name in SENSORS}
+        self._alarm_since: dict[str, float | None] = {name: None for name in SENSORS}
 
         self.connection = ConnectionPanel()
-        self.gauges = {
-            "temp": SensorGauge("Sıcaklık", "°C", 1),
-            "light": SensorGauge("Işık", "%", 0),
-            "dist": SensorGauge("Mesafe", "cm", 1),
-        }
+        self.gauges = {name: SensorGauge(info.label, info.unit, GAUGE_DECIMALS[name])
+                       for name, info in SENSORS.items()}
         self.actuators = ActuatorPanel()
         self.plots = SensorPlots()
+        self.thresholds = ThresholdPanel()
+        self.commands = CommandPanel()
+        self.errors = ErrorPanel()
+        self.event_log = EventLog()
         self._build_layout()
 
         self._status_label = QLabel()
@@ -65,6 +94,8 @@ class MainWindow(QMainWindow):
 
         self.connection.connect_requested.connect(self.connect_to)
         self.connection.disconnect_requested.connect(self.disconnect)
+        self.thresholds.changed.connect(self._on_thresholds)
+        self.commands.command_requested.connect(self._on_command_requested)
         self.timer = QTimer(self)
         self.timer.setInterval(REDRAW_MS)
         self.timer.timeout.connect(self.refresh)
@@ -80,9 +111,17 @@ class MainWindow(QMainWindow):
         left_box = QWidget()
         left_box.setLayout(left)
         left_box.setFixedWidth(LEFT_COLUMN_WIDTH)
+        right = QVBoxLayout()
+        for panel in (self.thresholds, self.commands, self.errors):
+            right.addWidget(panel)
+        right.addWidget(self.event_log, 1)
+        right_box = QWidget()
+        right_box.setLayout(right)
+        right_box.setFixedWidth(RIGHT_COLUMN_WIDTH)
         body = QHBoxLayout()
         body.addWidget(left_box)
         body.addWidget(self.plots, 1)
+        body.addWidget(right_box)
         root = QVBoxLayout()
         root.addWidget(self.connection)
         root.addLayout(body, 1)
@@ -100,6 +139,8 @@ class MainWindow(QMainWindow):
         worker.status.connect(self.on_status)
         worker.hello.connect(self.on_hello)
         worker.data.connect(self.on_data)
+        worker.ack.connect(self.on_ack)
+        worker.event.connect(self.on_event)
         worker.error.connect(self.on_error)
         worker.counters.connect(self.on_counters)
         self._worker = worker
@@ -143,6 +184,28 @@ class MainWindow(QMainWindow):
         self._reap_retired()
         super().closeEvent(event)
 
+    # --- Komutlar (ana iş parçacığı) ------------------------------------------------------------
+    @Slot(str, tuple)
+    def _on_command_requested(self, name: str, values: tuple) -> None:
+        self.send_command(name, *values)
+
+    def send_command(self, name: str, *values) -> int | None:
+        """Komutu okuyucu üzerinden gönderir ve onay takibine alır. Bağlı değilse None."""
+        worker = self._worker
+        cmd_id = worker.send_command(name, *values) if worker is not None else None
+        if cmd_id is None:
+            self.commands.show_result("Bağlı değil: komut gönderilemedi", False)
+            return None
+        self.tracker.sent(cmd_id, name, values, time.perf_counter())
+        text = " ".join([name, *(str(v) for v in values)])
+        self.commands.show_result(f"{text} gönderildi, onay bekleniyor…", None)
+        return cmd_id
+
+    def _show_command_result(self, result: CommandResult) -> None:
+        self.commands.show_result(result.message, result.ok)
+        if not result.ok:
+            self.event_log.add(result.message)
+
     # --- İşçiden gelen sinyaller (ana iş parçacığında çalışır) -------------------------------------
     def _from_current_worker(self) -> bool:
         """Sinyal şu anki işçiden mi (eski işçinin geç gelen sinyali yok sayılır).
@@ -160,7 +223,9 @@ class MainWindow(QMainWindow):
             self._show_status(state)
 
     def _show_status(self, state: str) -> None:
-        """Durum çubuğunu ve düğmeleri günceller."""
+        """Durum çubuğunu, düğmeleri ve olay listesini günceller."""
+        if state != self._status and state in STATUS_LOG:
+            self.event_log.add(STATUS_LOG[state])
         self._status = state
         text, color = STATUS_VIEW.get(state, (state, "gray"))
         self._status_color = color
@@ -168,6 +233,7 @@ class MainWindow(QMainWindow):
         self._status_label.setStyleSheet(STATUS_STYLE.format(color=COLOR_HEX[color]))
         if state in (CLOSED, LOST):
             self.state.mark_gap(time.perf_counter())   # kesinti grafikte çizgiyle birleşmesin
+            self.tracker.clear()                        # onayı artık gelemez; kopma ayrıca sayılır
         if state == CLOSED:
             self.connection.set_connected(False)
 
@@ -175,6 +241,7 @@ class MainWindow(QMainWindow):
     def on_hello(self, msg: HelloMsg) -> None:
         if self._from_current_worker():
             self.state.mark_gap(time.perf_counter())   # kart yeniden başladı
+            self.errors.set_failsafe(False)            # yeni açılan kart güvenli durumda değil
             self._info_label.setText(f"Arduino yazılımı {msg.fw} · protokol {msg.proto}")
 
     @Slot(object, float)
@@ -182,6 +249,24 @@ class MainWindow(QMainWindow):
         """Yalnız veri deposuna yazar; ekran zamanlayıcıyla güncellenir."""
         if self._from_current_worker():
             self.state.on_data(msg, t_arrival)
+
+    @Slot(object)
+    def on_ack(self, msg: AckMsg) -> None:
+        if not self._from_current_worker():
+            return
+        result = self.tracker.on_ack(msg, time.perf_counter())
+        if result is not None:
+            self._show_command_result(result)
+
+    @Slot(object)
+    def on_event(self, msg: EventMsg) -> None:
+        if not self._from_current_worker():
+            return
+        self.event_log.add(f"Arduino: {EVENT_TEXTS.get(msg.code, msg.name)}")
+        if msg.code == EVENT_FAILSAFE_ON:
+            self.errors.set_failsafe(True)
+        elif msg.code == EVENT_FAILSAFE_OFF:
+            self.errors.set_failsafe(False)
 
     @Slot(str)
     def on_error(self, text: str) -> None:
@@ -193,18 +278,60 @@ class MainWindow(QMainWindow):
         if self._from_current_worker():
             self.state.on_counters(counters)
 
+    @Slot(dict)
+    def _on_thresholds(self, values: dict[str, Threshold]) -> None:
+        for name, threshold in values.items():
+            self.plots.set_threshold(name, threshold.low, threshold.high)
+
     # --- Ekran yenileme (zamanlayıcı) -----------------------------------------------------------
     @Slot()
     def refresh(self, now: float | None = None) -> None:
-        """Grafikleri ve göstergeleri tampondaki son duruma göre bir kerede günceller."""
+        """Grafikleri, göstergeleri, alarmları, hataları ve onay zaman aşımlarını bir kerede günceller."""
         now = time.perf_counter() if now is None else now
         self.plots.update_from(self.state.window(WINDOW_S, now=now), now)
         last = self.state.last
         if last is not None:
-            self.gauges["temp"].set_value(last.temp, last.temp_error)
-            self.gauges["light"].set_value(last.light, last.light_error)
-            self.gauges["dist"].set_value(last.dist, last.dist_error)
+            stale = self.state.last_arrival is None or now - self.state.last_arrival > STALE_S
+            self._refresh_sensors(last, stale, now)
             self.actuators.set_state(last.led, last.fan, last.mode)
+        for result in self.tracker.expire(now):
+            self._show_command_result(result)
+        self.errors.set_counters(self.state.counters, self.tracker.unacked)
+
+    def _refresh_sensors(self, last: DataMsg, stale: bool, now: float) -> None:
+        errors = {"temp": last.temp_error, "light": last.light_error, "dist": last.dist_error}
+        thresholds = self.thresholds.values()
+        blink_on = int(now / BLINK_S) % 2 == 0
+        for name, gauge in self.gauges.items():
+            value = getattr(last, name)
+            error = errors[name] or stale
+            gauge.set_value(value, error)
+            if stale:
+                self.errors.set_sensor(name, "HATA: veri gelmiyor", True)
+            else:
+                self.errors.set_sensor(name, "HATA: ölçülemiyor" if errors[name] else "sağlam", errors[name])
+            threshold = thresholds[name]
+            alarm = evaluate(None if stale else value, threshold)
+            self._log_alarm_change(name, alarm, value, now)
+            if alarm.is_alarm:
+                limit = threshold.high if alarm is AlarmState.HIGH else threshold.low
+                gauge.set_alarm(f"{ALARM_TEXT[alarm]} ({limit:g} {SENSORS[name].unit})", blink_on)
+            else:
+                gauge.set_alarm(None)
+
+    def _log_alarm_change(self, name: str, alarm: AlarmState, value, now: float) -> None:
+        previous = self._alarms[name]
+        self._alarms[name] = alarm
+        if alarm == previous:
+            return
+        info = SENSORS[name]
+        if alarm.is_alarm:
+            self._alarm_since[name] = now
+            self.event_log.add(f"ALARM: {info.label} {ALARM_LOG[alarm]}: "
+                               f"{value:.{GAUGE_DECIMALS[name]}f} {info.unit}")
+        elif previous.is_alarm and alarm is AlarmState.NORMAL:
+            self._alarm_since[name] = None
+            self.event_log.add(f"{info.label} normale döndü")
 
     # --- Test ve ölçüm yardımcıları -------------------------------------------------------------
     def status_text(self) -> str:
@@ -215,3 +342,10 @@ class MainWindow(QMainWindow):
 
     def error_text(self) -> str:
         return self._error_label.text()
+
+    def alarm_state(self, name: str) -> AlarmState:
+        return self._alarms[name]
+
+    def alarm_started_at(self, name: str) -> float | None:
+        """Süren alarmın ekranda ilk göründüğü an (perf_counter; ESK-03 ölçümü)."""
+        return self._alarm_since[name]

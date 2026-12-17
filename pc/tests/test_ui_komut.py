@@ -1,0 +1,95 @@
+"""Komut paneli: gönderim, onay/ret/zaman aşımı gösterimi (KMT-01, KMT-02, KMT-03, KMT-04)."""
+from panel.protocol import AckMsg
+from panel.reader import CLOSED
+from panel.ui.main_window import MainWindow
+
+
+class SpyWorker:
+    """Gerçek okuyucu yerine: gönderilen komutları kaydeder, numara verir."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple] = []
+
+    def send_command(self, name: str, *values) -> int:
+        self.sent.append((name, *values))
+        return len(self.sent)
+
+
+def _with_spy(win: MainWindow) -> SpyWorker:
+    spy = SpyWorker()
+    win._worker = spy                 # bağlı pencere gibi davranır (yalnız komut yolu)
+    return spy
+
+
+def test_not_connected_message(win: MainWindow) -> None:
+    win.commands.led_on_button.click()
+    assert win.commands.result_text() == "Bağlı değil: komut gönderilemedi"
+    assert win.tracker.pending() == []
+
+
+def test_buttons_and_sliders_send_commands(win: MainWindow) -> None:
+    spy = _with_spy(win)
+    win.commands.led_on_button.click()
+    win.commands.led_off_button.click()
+    win.commands.fan_slider.setValue(180)
+    win.commands.fan_on_button.click()
+    win.commands.auto_button.click()
+    win.commands.manual_button.click()
+    assert spy.sent == [("LED", 255), ("LED", 0), ("FAN", 180), ("FAN", 255),
+                        ("MODE", "A"), ("MODE", "M")]
+    assert [p.cmd_id for p in win.tracker.pending()] == [1, 2, 3, 4, 5, 6]
+    win._worker = None
+
+
+def test_slider_drag_sends_once_on_release(qtbot, win: MainWindow) -> None:
+    spy = _with_spy(win)
+    slider = win.commands.led_slider
+    slider.setSliderDown(True)
+    for value in (10, 50, 120):
+        slider.setValue(value)
+    assert spy.sent == []
+    slider.setSliderDown(False)       # bırakınca sliderReleased
+    assert spy.sent == [("LED", 120)]
+    win._worker = None
+
+
+def test_ok_ack_shown(win: MainWindow) -> None:
+    _with_spy(win)
+    win.commands.led_slider.setValue(200)
+    win.on_ack(AckMsg(1, True))
+    assert win.commands.result_text() == "LED 200 uygulandı"
+    assert win.commands.result_ok() is True
+    win._worker = None
+
+
+def test_auto_mode_refusal_shown(win: MainWindow) -> None:
+    """Ret 6 → "Otomatik moddayken elle komut verilemez"."""
+    _with_spy(win)
+    win.commands.fan_on_button.click()
+    win.on_ack(AckMsg(1, False, 6))
+    assert win.commands.result_text() == "FAN 255 uygulanmadı: Otomatik moddayken elle komut verilemez"
+    assert win.commands.result_ok() is False
+    assert any("Otomatik moddayken" in e for e in win.event_log.entries())
+    win._worker = None
+
+
+def test_timeout_warning_and_counter(win: MainWindow) -> None:
+    """KMT-03: 500 ms'de onay yoksa uyarı; onaysız komut sayacı artar (HAT-02)."""
+    _with_spy(win)
+    win.commands.led_on_button.click()
+    sent_at = win.tracker.pending()[0].sent_at
+    win.refresh(now=sent_at + 0.3)
+    assert win.tracker.unacked == 0
+    win.refresh(now=sent_at + 0.6)
+    assert win.commands.result_text() == "LED 255 uygulanamadı: Arduino 500 ms içinde onay vermedi"
+    assert win.tracker.unacked == 1
+    assert win.errors.counter_text("unacked") == "1"
+    win._worker = None
+
+
+def test_pending_cleared_on_disconnect(win: MainWindow) -> None:
+    _with_spy(win)
+    win.commands.led_on_button.click()
+    win._worker = None
+    win._show_status(CLOSED)
+    assert win.tracker.pending() == []

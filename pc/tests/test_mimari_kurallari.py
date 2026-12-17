@@ -9,7 +9,7 @@ from panel.reader import CONNECTED, SerialWorker, start_worker, stop_worker
 from .okuyucu_yardimci import FakeArduino, Recorder
 
 PANEL_DIR = Path(__file__).resolve().parents[1] / "panel"
-CORE_FILES = ("reader.py", "connection.py", "state.py", "protocol.py")
+CORE_FILES = ("reader.py", "connection.py", "state.py", "protocol.py", "alarms.py", "commands.py")
 FORBIDDEN = ("PySide6.QtWidgets", "PySide6.QtGui", "pyqtgraph")
 
 

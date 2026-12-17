@@ -1,47 +1,16 @@
 """Sahte Arduino v1 testleri (TST-01 temel; ILT-01..04 sahte tarafı)."""
-import socket
 import time
 
 import pytest
 
-from panel.protocol import DataMsg, HelloMsg, Message, PingReply, build_command, build_ping, parse_line
+from istemci import Client
+from panel.protocol import DataMsg, HelloMsg, PingReply, build_command, build_ping
 from sahte_arduino import FakeArduino, build_arg_parser
-
-READ_TIMEOUT_S = 3.0
-
-
-class Client:
-    """Testler için basit TCP istemcisi: satır okur, satır yazar."""
-
-    def __init__(self, port: int) -> None:
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=READ_TIMEOUT_S)
-        self.reader = self.sock.makefile("r", encoding="ascii", newline="\n")
-
-    def read_line(self) -> str:
-        """Bir satır okur; bağlantı kapandıysa test başarısız."""
-        line = self.reader.readline()
-        assert line, "bağlantı kapandı"
-        return line
-
-    def read_msg(self) -> Message:
-        """Bir satır okuyup çözer."""
-        return parse_line(self.read_line())
-
-    def send(self, line: str) -> None:
-        """Satırı satır sonuyla gönderir."""
-        self.sock.sendall((line + "\n").encode("ascii"))
-
-    def close(self) -> None:
-        """Bağlantıyı kapatır."""
-        self.reader.close()
-        self.sock.close()
 
 
 def wait_hello(client: Client) -> HelloMsg:
     """İlk mesaj "hazırım" olmalı."""
-    msg = client.read_msg()
-    assert isinstance(msg, HelloMsg)
-    return msg
+    return client.wait_hello()
 
 
 def test_hello_after_default_delay() -> None:
@@ -64,7 +33,7 @@ def test_hundred_data_messages_valid_and_consecutive(fake: FakeArduino) -> None:
     """100 $D hatasız çözülür, sıra no 0'dan ardışık, değerler beklenen bantta."""
     client = Client(fake.port)
     wait_hello(client)
-    msgs = [client.read_msg() for _ in range(100)]
+    msgs = [client.next_data() for _ in range(100)]   # 3 sn sessizlikte $E,20 da gelir (v2)
     client.close()
     assert all(isinstance(m, DataMsg) for m in msgs)
     assert [m.seq for m in msgs] == list(range(100))
@@ -160,7 +129,7 @@ def test_latency_does_not_lower_rate() -> None:
         wait_hello(client)
         client.read_msg()
         t0 = time.perf_counter()
-        msgs = [client.read_msg() for _ in range(60)]
+        msgs = [client.next_data() for _ in range(60)]
         rate = 60 / (time.perf_counter() - t0)
         client.close()
     finally:

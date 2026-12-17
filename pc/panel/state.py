@@ -66,14 +66,16 @@ class RingBuffer:
 
 @dataclass
 class Counters:
-    """Okuyucunun saydıkları: gelen veri, bozuk ve kayıp mesaj, kopma, onaysız komut."""
+    """Okuyucunun saydıkları: gelen veri, bozuk ve kayıp mesaj, kopma.
+
+    Onaysız komut sayısı onayı bekleyen tarafta tutulur: commands.CommandTracker.unacked.
+    """
 
     received: int = 0
     bad: int = 0
     bad_by_kind: dict[str, int] = field(default_factory=dict)
     lost: int = 0
     disconnects: int = 0
-    unacked: int = 0                    # Faz 4b'de onay takibiyle artırılır
     _last_seq: int | None = None
 
     def count_data(self, seq: int) -> int:
@@ -97,7 +99,7 @@ class Counters:
         """Sinyalle gönderilecek bağımsız kopya."""
         return {"received": self.received, "bad": self.bad,
                 "bad_by_kind": dict(self.bad_by_kind), "lost": self.lost,
-                "disconnects": self.disconnects, "unacked": self.unacked}
+                "disconnects": self.disconnects}
 
 
 class PanelState:

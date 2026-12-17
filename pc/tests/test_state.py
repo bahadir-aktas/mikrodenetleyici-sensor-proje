@@ -115,7 +115,7 @@ def test_counters_as_dict_is_independent_copy() -> None:
     c.disconnects += 1
     d = c.as_dict()
     assert d == {"received": 0, "bad": 1, "bad_by_kind": {"TOO_LONG": 1}, "lost": 0,
-                 "disconnects": 1, "unacked": 0}
+                 "disconnects": 1}
     d["bad_by_kind"]["TOO_LONG"] = 99
     assert c.bad_by_kind["TOO_LONG"] == 1
 

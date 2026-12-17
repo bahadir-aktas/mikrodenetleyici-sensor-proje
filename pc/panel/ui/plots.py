@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from panel.state import COLUMNS, WINDOW_S
@@ -17,6 +18,7 @@ PLOT_COLORS = {"temp": "#d9534f", "light": "#f0ad4e", "dist": "#0275d8"}
 LINE_WIDTH = 2
 X_LABEL = "Saniye önce"
 LEFT_AXIS_PX = 48            # sol eksen genişliği sabit: "25.5" ile "88" aynı yer kaplar
+THRESHOLD_PEN = pg.mkPen("#b02a37", width=1, style=Qt.PenStyle.DashLine)
 
 
 class SensorPlots(QWidget):
@@ -27,6 +29,7 @@ class SensorPlots(QWidget):
         self.redraw_count = 0
         self._plots: dict[str, pg.PlotWidget] = {}
         self._curves: dict[str, pg.PlotDataItem] = {}
+        self._thresholds: dict[str, tuple[pg.InfiniteLine, pg.InfiniteLine]] = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         first: pg.PlotWidget | None = None
@@ -43,9 +46,28 @@ class SensorPlots(QWidget):
             else:
                 plot.setXLink(first)
             curve = plot.plot(pen=pg.mkPen(PLOT_COLORS[name], width=LINE_WIDTH))
+            lines = []
+            for _ in range(2):                  # alt ve üst alarm eşiği (ESK-01)
+                line = pg.InfiniteLine(angle=0, movable=False, pen=THRESHOLD_PEN)
+                line.setVisible(False)
+                plot.addItem(line)
+                lines.append(line)
             self._plots[name] = plot
             self._curves[name] = curve
+            self._thresholds[name] = (lines[0], lines[1])
             layout.addWidget(plot)
+
+    def set_threshold(self, name: str, low: float | None, high: float | None) -> None:
+        """Alarm eşiklerini kesikli yatay çizgi olarak gösterir (None = çizgi yok)."""
+        for line, level in zip(self._thresholds[name], (low, high)):
+            line.setVisible(level is not None)
+            if level is not None:
+                line.setValue(level)
+
+    def threshold_levels(self, name: str) -> tuple[float | None, float | None]:
+        """Görünen eşik çizgilerinin değerleri (test için)."""
+        low, high = (float(line.value()) if line.isVisible() else None for line in self._thresholds[name])
+        return low, high
 
     def update_from(self, rows: np.ndarray, now: float) -> None:
         """Tampondan alınan satırlarla (t, temp, light, dist) üç çizgiyi bir kerede günceller."""

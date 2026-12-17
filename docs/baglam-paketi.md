@@ -79,6 +79,7 @@ pc/panel/connection.py                    Port listeleme, bağlanma/kopma, güve
 pc/panel/reader.py                        Arduino'yu dinleyen işçi (QThread)
 pc/panel/state.py                         Son değerler, halka tamponlar, hata sayaçları
 pc/panel/alarms.py                        Eşik ve alarm mantığı
+pc/panel/commands.py                      Gönderilen komutların takibi: onay/ret eşleme, 500 ms zaman aşımı
 pc/panel/measure.py                       Gecikme, komut gecikmesi, FPS ölçümleri ve CSV
 pc/panel/settings.py                      Ayar dosyası (JSON) okuma/yazma
 pc/panel/ui/main_window.py                Ana pencere
@@ -87,7 +88,7 @@ pc/panel/ui/panels.py                     Eşik, komut, hata ve ölçüm panelle
 pc/tests/                                 Otomatik testler (ör. test_protocol.py)
 pc/requirements.txt                       Kurulacak Python paketleri
 sahte_arduino/sahte_arduino.py            Gerçek kart yokken onun yerine geçen Python programı (port 7777)
-sahte_arduino/tests/                      Sahte Arduino testleri
+sahte_arduino/tests/                      Sahte Arduino testleri (test_sahte_v2.py: Arduino tarafı davranışı; gerçek Arduino kodu da bunları geçmeli)
 pc/tests/sozlesme.py                      Ortak sözleşme testi: sahte, sanal ve gerçek kart aynı ölçütle denenir
 sanal_arduino/kopru.mjs                   Sanal Arduino: derlenmiş Arduino kodunu benzetilmiş Uno'da çalıştırır (avr8js, Node.js; seri port 7778, test kontrol portu 7779)
 sanal_arduino/sanal.py                    Sanal Arduino'yu Python testlerinden başlatıp yöneten yardımcı
@@ -193,3 +194,4 @@ mesaj biçimini değiştirme.
 | 1 (klasörler) | 2026-12-17 | Bölüm 4'e geliştirme ortamı dosyaları eklendi: `sanal_arduino/` (kartsız Arduino testi), `tools/` (kartsız derleme), test ayarları. Mevcut dosya adları ve kurallar değişmedi |
 | 1 (klasörler 2) | 2026-12-17 | Bölüm 4'e `sahte_arduino/tests/` ve `pc/tests/sozlesme.py` (ortak sözleşme testi) eklendi. Mevcut dosya adları ve kurallar değişmedi |
 | 1 (adres) | 2026-12-17 | Bölüm 2 "Port açma": sahte Arduino örneği `socket://localhost:7777` yerine programın kullandığı `socket://127.0.0.1:7777`; sanal Arduino adresi `socket://127.0.0.1:7778` eklendi. Kurallar değişmedi |
+| 1 (klasörler 3) | 2026-12-17 | Bölüm 4'e `pc/panel/commands.py` (komut onay takibi) eklendi; `sahte_arduino/tests/` satırına Arduino davranış testleri notu. Mevcut dosya adları ve kurallar değişmedi |

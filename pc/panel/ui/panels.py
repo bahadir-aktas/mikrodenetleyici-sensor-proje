@@ -1,8 +1,12 @@
-"""Bağlantı paneli, sensör göstergeleri ve eyleyici durumu (G15, G25; BAG-01, GOS-01, GOS-04).
+"""Ana pencerenin panelleri (G15, G23, G24, G25, G26).
 
-Eşik, komut, hata ve ölçüm panelleri Faz 4b ve 5'te bu dosyaya eklenir.
+Bağlantı (BAG-01), sensör göstergeleri ve alarm görünümü (GOS-01, ESK-03), eyleyici durumu
+(GOS-04), alarm eşikleri (ESK-01, ESK-02), komutlar (KMT-01, KMT-03, KMT-04), hatalar ve
+olay listesi (HAT-01, HAT-02). Ölçüm paneli Faz 5'te eklenir.
 """
 from __future__ import annotations
+
+import time
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -11,11 +15,15 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QListWidget,
     QPushButton,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
 
+from panel.alarms import SENSORS, Threshold, parse_threshold
 from panel.connection import list_ports
 from panel.protocol import MODE_AUTO, MODE_MANUAL, PWM_MAX
 
@@ -25,10 +33,28 @@ NO_VALUE = "—"                              # ölçülemedi (0 değil)
 MODE_TEXT = {MODE_MANUAL: "Manuel", MODE_AUTO: "Otomatik"}
 ARDUINO_HINTS = ("CH340", "ARDUINO", "USB")   # port açıklamasında geçerse varsayılan seçilir
 
-GAUGE_STYLE = ("QFrame#gauge {{ border: 2px solid {color}; border-radius: 8px; background: white; }}")
+GAUGE_STYLE = ("QFrame#gauge {{ border: 2px solid {color}; border-radius: 8px; background: {bg}; }}")
 GAUGE_OK_COLOR = "#cccccc"
 GAUGE_ERROR_COLOR = "#d9534f"
+GAUGE_BG = "white"
+GAUGE_ALARM_BG = "#f8d7da"
+ALARM_LABEL_STYLE = "QLabel { color: #b02a37; font-weight: bold; }"
 VALUE_FONT_PT = 26
+
+OK_COLOR = "#28a745"
+ERROR_COLOR = "#d9534f"
+NEUTRAL_COLOR = "#555555"
+EVENT_LOG_MAX = 200                         # olay listesinde tutulan en çok satır
+
+# Arduino olay kodlarının ekrandaki karşılığı (protokol 5.1 $E)
+EVENT_TEXTS = {
+    10: "Sıcaklık sensörü okunamıyor",
+    11: "Işık sensörü kopuk görünüyor",
+    12: "Mesafe sensörü cevap vermiyor",
+    19: "Hatalı sensör düzeldi",
+    20: "Arduino güvenli duruma geçti: bilgisayardan 3 sn mesaj gelmedi",
+    21: "Arduino güvenli durumdan çıktı (LED ve fan kapalı kalır)",
+}
 
 
 class ConnectionPanel(QWidget):
@@ -92,7 +118,8 @@ class ConnectionPanel(QWidget):
 
 
 class SensorGauge(QFrame):
-    """Büyük sayısal gösterge: başlık, değer + birim; hata durumunda kırmızı çerçeve."""
+    """Büyük sayısal gösterge: başlık, değer + birim; hatada kırmızı çerçeve, alarmda
+    kırmızımsı zemin ve yanıp sönen uyarı yazısı."""
 
     def __init__(self, title: str, unit: str, decimals: int, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -100,16 +127,39 @@ class SensorGauge(QFrame):
         self.unit = unit
         self.decimals = decimals
         self._error = False
+        self._alarm = False
         self._title = QLabel(title)
         self._value = QLabel(NO_VALUE)
         font = self._value.font()
         font.setPointSize(VALUE_FONT_PT)
         font.setBold(True)
         self._value.setFont(font)
+        self._alarm_label = QLabel("")
+        self._alarm_label.setStyleSheet(ALARM_LABEL_STYLE)
+        self._alarm_text = ""
         layout = QVBoxLayout(self)
         layout.addWidget(self._title)
         layout.addWidget(self._value)
+        layout.addWidget(self._alarm_label)
         self._apply_style()
+
+    def set_alarm(self, text: str | None, visible: bool = True) -> None:
+        """Alarm yazısı (None = alarm yok); visible yanıp sönme evresi."""
+        alarm = text is not None
+        self._alarm_text = text or ""
+        self._alarm_label.setText(self._alarm_text if alarm and visible else "")
+        if alarm != self._alarm:
+            self._alarm = alarm
+            self._apply_style()
+
+    def in_alarm(self) -> bool:
+        return self._alarm
+
+    def alarm_text(self) -> str:
+        return self._alarm_text
+
+    def alarm_visible(self) -> bool:
+        return self._alarm_label.text() != ""
 
     def set_value(self, value: float | int | None, error: bool) -> None:
         """Değeri yazar; None ise "—" (0 değil)."""
@@ -128,8 +178,9 @@ class SensorGauge(QFrame):
         return self._error
 
     def _apply_style(self) -> None:
-        color = GAUGE_ERROR_COLOR if self._error else GAUGE_OK_COLOR
-        self.setStyleSheet(GAUGE_STYLE.format(color=color))
+        color = GAUGE_ERROR_COLOR if self._error or self._alarm else GAUGE_OK_COLOR
+        bg = GAUGE_ALARM_BG if self._alarm else GAUGE_BG
+        self.setStyleSheet(GAUGE_STYLE.format(color=color, bg=bg))
 
 
 class ActuatorPanel(QFrame):
@@ -161,4 +212,226 @@ class ActuatorPanel(QFrame):
 
     def mode_text(self) -> str:
         return self._mode.text()
+
+
+def _title(text: str) -> QLabel:
+    return QLabel(f"<b>{text}</b>")
+
+
+class ThresholdPanel(QFrame):
+    """Ekran alarm eşikleri: her sensör için alt/üst kutu + Uygula (ESK-01, ESK-02).
+
+    Bu eşikler yalnız bilgisayarda kullanılır; Arduino'nun otomatik kuralı (THR) ayrıdır.
+    Geçersiz girilen sensörün eşiği değişmez, diğerleri uygulanır.
+    """
+
+    changed = Signal(dict)       # {sensör: Threshold}
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self._values: dict[str, Threshold] = {name: Threshold() for name in SENSORS}
+        self._inputs: dict[str, tuple[QLineEdit, QLineEdit]] = {}
+        layout = QGridLayout(self)
+        layout.addWidget(_title("Alarm eşikleri (yalnız ekran)"), 0, 0, 1, 4)
+        layout.addWidget(QLabel("Alt"), 1, 1)
+        layout.addWidget(QLabel("Üst"), 1, 2)
+        for row, (name, info) in enumerate(SENSORS.items(), start=2):
+            low, high = QLineEdit(), QLineEdit()
+            for box in (low, high):
+                box.setPlaceholderText("yok")
+                box.setMaximumWidth(70)
+                box.returnPressed.connect(self.apply)
+            self._inputs[name] = (low, high)
+            layout.addWidget(QLabel(info.label), row, 0)
+            layout.addWidget(low, row, 1)
+            layout.addWidget(high, row, 2)
+            layout.addWidget(QLabel(info.unit), row, 3)
+        self.apply_button = QPushButton("Uygula")
+        self.apply_button.clicked.connect(self.apply)
+        layout.addWidget(self.apply_button, len(SENSORS) + 2, 0, 1, 4)
+        self._error = QLabel("")
+        self._error.setWordWrap(True)
+        self._error.setStyleSheet(f"QLabel {{ color: {ERROR_COLOR}; }}")
+        layout.addWidget(self._error, len(SENSORS) + 3, 0, 1, 4)
+
+    def set_texts(self, sensor: str, low: str, high: str) -> None:
+        low_box, high_box = self._inputs[sensor]
+        low_box.setText(low)
+        high_box.setText(high)
+
+    def apply(self) -> None:
+        """Kutuları doğrular; geçerli olanları uygular, hataları gösterir."""
+        errors: list[str] = []
+        for name, (low_box, high_box) in self._inputs.items():
+            threshold, problems = parse_threshold(name, low_box.text(), high_box.text())
+            if threshold is None:
+                errors.extend(problems)
+            else:
+                self._values[name] = threshold
+        self._error.setText("\n".join(errors))
+        self.changed.emit(self.values())
+
+    def values(self) -> dict[str, Threshold]:
+        return dict(self._values)
+
+    def error_text(self) -> str:
+        return self._error.text()
+
+
+class CommandPanel(QFrame):
+    """LED ve fan: Kapat / Aç düğmesi + kaydırıcı; mod: Manuel / Otomatik (KMT-01, KMT-04).
+
+    Kaydırıcı sürüklenirken komut gönderilmez; bırakınca (ya da klavyeyle değişince) bir kez.
+    Son komutun sonucu (uygulandı / uygulanmadı / onay yok) altta görünür (KMT-03).
+    """
+
+    command_requested = Signal(str, tuple)      # komut adı, değerler
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        layout = QGridLayout(self)
+        layout.addWidget(_title("Komutlar"), 0, 0, 1, 4)
+        self.led_off_button, self.led_on_button, self.led_slider, self._led_value = \
+            self._actuator_row(layout, 1, "LED", "LED")
+        self.fan_off_button, self.fan_on_button, self.fan_slider, self._fan_value = \
+            self._actuator_row(layout, 2, "Fan", "FAN")
+        self.manual_button = QPushButton("Manuel")
+        self.auto_button = QPushButton("Otomatik")
+        self.manual_button.clicked.connect(lambda: self._emit("MODE", MODE_MANUAL))
+        self.auto_button.clicked.connect(lambda: self._emit("MODE", MODE_AUTO))
+        layout.addWidget(QLabel("Mod"), 3, 0)
+        layout.addWidget(self.manual_button, 3, 1)
+        layout.addWidget(self.auto_button, 3, 2, 1, 2)
+        self._result = QLabel("")
+        self._result.setWordWrap(True)
+        self._result_ok: bool | None = None
+        layout.addWidget(self._result, 4, 0, 1, 4)
+
+    def _actuator_row(self, layout: QGridLayout, row: int, label: str, command: str):
+        off_button, on_button = QPushButton("Kapat"), QPushButton("Aç")
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(0, PWM_MAX)
+        value = QLabel("0")
+        value.setMinimumWidth(28)
+        off_button.clicked.connect(lambda: self._set_level(command, slider, 0))
+        on_button.clicked.connect(lambda: self._set_level(command, slider, PWM_MAX))
+        slider.valueChanged.connect(lambda v: value.setText(str(v)))
+        slider.valueChanged.connect(lambda v: None if slider.isSliderDown() else self._emit(command, v))
+        slider.sliderReleased.connect(lambda: self._emit(command, slider.value()))
+        layout.addWidget(QLabel(label), row, 0)
+        buttons = QHBoxLayout()
+        buttons.addWidget(off_button)
+        buttons.addWidget(on_button)
+        layout.addLayout(buttons, row, 1)
+        layout.addWidget(slider, row, 2)
+        layout.addWidget(value, row, 3)
+        return off_button, on_button, slider, value
+
+    def _set_level(self, command: str, slider: QSlider, level: int) -> None:
+        """Aç/Kapat: kaydırıcıyı sessizce taşır, komutu bir kez gönderir."""
+        slider.blockSignals(True)
+        slider.setValue(level)
+        slider.blockSignals(False)
+        (self._led_value if command == "LED" else self._fan_value).setText(str(level))
+        self._emit(command, level)
+
+    def _emit(self, name: str, *values) -> None:
+        self.command_requested.emit(name, tuple(values))
+
+    def show_result(self, text: str, ok: bool | None) -> None:
+        """ok: True uygulandı (yeşil), False uygulanmadı (kırmızı), None bekleniyor (gri)."""
+        self._result_ok = ok
+        color = NEUTRAL_COLOR if ok is None else (OK_COLOR if ok else ERROR_COLOR)
+        self._result.setStyleSheet(f"QLabel {{ color: {color}; }}")
+        self._result.setText(text)
+
+    def result_text(self) -> str:
+        return self._result.text()
+
+    def result_ok(self) -> bool | None:
+        return self._result_ok
+
+
+COUNTER_LABELS = {
+    "bad": "Bozuk mesaj",
+    "lost": "Kayıp mesaj",
+    "unacked": "Onaysız komut",
+    "disconnects": "Kopma",
+}
+
+
+class ErrorPanel(QFrame):
+    """Sensör bazında durum, iletişim sayaçları ve Arduino'nun güvenli durumu (HAT-01, HAT-02)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        layout = QGridLayout(self)
+        layout.addWidget(_title("Hatalar"), 0, 0, 1, 2)
+        self._sensors: dict[str, QLabel] = {}
+        row = 1
+        for name, info in SENSORS.items():
+            label = QLabel(NO_VALUE)
+            self._sensors[name] = label
+            layout.addWidget(QLabel(info.label), row, 0)
+            layout.addWidget(label, row, 1)
+            row += 1
+        self._counters: dict[str, QLabel] = {}
+        for key, text in COUNTER_LABELS.items():
+            label = QLabel("0")
+            self._counters[key] = label
+            layout.addWidget(QLabel(text), row, 0)
+            layout.addWidget(label, row, 1)
+            row += 1
+        self._failsafe = QLabel("kapalı")
+        layout.addWidget(QLabel("Arduino güvenli durum"), row, 0)
+        layout.addWidget(self._failsafe, row, 1)
+
+    def set_sensor(self, name: str, text: str, error: bool) -> None:
+        label = self._sensors[name]
+        label.setText(text)
+        label.setStyleSheet(f"QLabel {{ color: {ERROR_COLOR if error else OK_COLOR}; }}")
+
+    def set_counters(self, counters: dict, unacked: int) -> None:
+        for key, label in self._counters.items():
+            value = unacked if key == "unacked" else counters.get(key, 0)
+            label.setText(str(value))
+
+    def set_failsafe(self, active: bool) -> None:
+        self._failsafe.setText("AÇIK (bilgisayardan mesaj gelmiyordu)" if active else "kapalı")
+        self._failsafe.setStyleSheet(f"QLabel {{ color: {ERROR_COLOR if active else NEUTRAL_COLOR}; }}")
+
+    def sensor_text(self, name: str) -> str:
+        return self._sensors[name].text()
+
+    def counter_text(self, key: str) -> str:
+        return self._counters[key].text()
+
+    def failsafe_text(self) -> str:
+        return self._failsafe.text()
+
+
+class EventLog(QFrame):
+    """Zaman damgalı olay listesi: alarmlar, hatalar, bağlantı olayları (en yenisi altta)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._list = QListWidget()
+        self._list.setWordWrap(True)                 # uzun satır kesilmez, alta kayar
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(_title("Olaylar"))
+        layout.addWidget(self._list)
+
+    def add(self, text: str) -> None:
+        self._list.addItem(f"{time.strftime('%H:%M:%S')}  {text}")
+        while self._list.count() > EVENT_LOG_MAX:
+            self._list.takeItem(0)
+        self._list.scrollToBottom()
+
+    def entries(self) -> list[str]:
+        return [self._list.item(i).text() for i in range(self._list.count())]
 
