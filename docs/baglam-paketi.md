@@ -42,7 +42,7 @@ Bu kararlar ekipçe alındı; kod bunlara uymalı.
 | Okuma yapısı | **QThread** içinde pySerial ile, zaman aşımlı okuma döngüsü; okunan veri **Qt sinyaliyle** ana iş parçacığına gönderilir | Programda iki "işçi" var: biri yalnız Arduino'yu dinler (QThread), öbürü ekranı çizer. Dinleyen, ekrana kendisi dokunmaz; veriyi "sinyal" ile ekran tarafına iletir |
 | Çizim | Ana iş parçacığında **QTimer** (≈30 Hz) birikmiş veriyi toplu çizer; her mesajda ayrı çizim yapılmaz | Ekran saniyede ≈30 kez, o ana kadar gelen tüm veriyle bir kerede güncellenir |
 | Veri saklama (bellekte) | numpy **halka tampon**, son 60 sn | Sabit boyutlu liste: yeni veri gelince en eskisi silinir, bellek dolmaz |
-| Port açma | `serial.serial_for_url(...)` | Aynı giriş kutusu `COM3` (gerçek kart), `socket://localhost:7777` (sahte Arduino) ve `rfc2217://localhost:4000` (Wokwi benzetimi) kabul eder |
+| Port açma | `serial.serial_for_url(...)` | Aynı giriş kutusu `COM3` (gerçek kart), `socket://127.0.0.1:7777` (sahte Arduino), `socket://127.0.0.1:7778` (sanal Arduino) ve `rfc2217://localhost:4000` (Wokwi benzetimi) kabul eder. Bilgisayarın kendisi için `localhost` değil `127.0.0.1` yazılır (Windows'ta `localhost` önce IPv6 dener, bağlantı gecikebilir) |
 | Alarm | Bilgisayarda hesaplanır; eşikleri kullanıcı girer; **histerezisli** | Histerezis: alarmın açılma ve kapanma sınırları farklı tutulur, sınırda titreme olmaz |
 | Otomatik fan/LED kuralı | Arduino'da (`THR` ve `MODE` komutları) | Kablo çıksa bile Arduino kuralı uygulamaya devam eder |
 | Işık birimi | Yüzde (0–100) | 0 karanlık, 100 çok aydınlık |
@@ -192,3 +192,4 @@ mesaj biçimini değiştirme.
 | 1 (taslak, kullanım) | 2026-12-06 | Kullanım yolu: dosyalar ChatGPT/Claude "Proje" özelliğine bir kez yüklenir (önerilen); yapıştırma yedek yol. Kurallar değişmedi |
 | 1 (klasörler) | 2026-12-17 | Bölüm 4'e geliştirme ortamı dosyaları eklendi: `sanal_arduino/` (kartsız Arduino testi), `tools/` (kartsız derleme), test ayarları. Mevcut dosya adları ve kurallar değişmedi |
 | 1 (klasörler 2) | 2026-12-17 | Bölüm 4'e `sahte_arduino/tests/` ve `pc/tests/sozlesme.py` (ortak sözleşme testi) eklendi. Mevcut dosya adları ve kurallar değişmedi |
+| 1 (adres) | 2026-12-17 | Bölüm 2 "Port açma": sahte Arduino örneği `socket://localhost:7777` yerine programın kullandığı `socket://127.0.0.1:7777`; sanal Arduino adresi `socket://127.0.0.1:7778` eklendi. Kurallar değişmedi |

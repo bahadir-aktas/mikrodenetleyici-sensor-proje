@@ -2,7 +2,7 @@
 // gerçek zamanlı çalıştırır ve seri portu TCP'ye bağlar.
 //
 // Çalıştırma:  node sanal_arduino/kopru.mjs --hex build/x/x.ino.hex [--seri 7778] [--kontrol 7779]
-//   --seri:     Arduino'nun seri portu (bilgisayar programı socket://localhost:7778 ile bağlanır)
+//   --seri:     Arduino'nun seri portu (bilgisayar programı socket://127.0.0.1:7778 ile bağlanır)
 //   --kontrol:  testlerin senaryo portu; satır başına bir JSON, her isteğe bir JSON cevap
 //   Port 0 verilirse işletim sistemi boş bir port seçer.
 // Hazır olunca standart çıktıya "HAZIR seri=<port> kontrol=<port>" yazar.

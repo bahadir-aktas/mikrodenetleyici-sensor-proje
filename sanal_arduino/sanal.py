@@ -53,8 +53,12 @@ class VirtualArduino:
 
     @property
     def serial_url(self) -> str:
-        """pySerial'ın serial_for_url ile açacağı adres."""
-        return f"socket://localhost:{self.serial_port}"
+        """pySerial'ın serial_for_url ile açacağı adres.
+
+        localhost değil 127.0.0.1: köprü yalnız IPv4'te dinler, Windows'ta localhost önce IPv6
+        dener ve bağlantı gecikir (kararlar.md 2026-12-17 11:56).
+        """
+        return f"socket://127.0.0.1:{self.serial_port}"
 
     def start(self) -> None:
         """Kodu derler, köprüyü başlatır ve kontrol portuna bağlanır."""
@@ -71,7 +75,11 @@ class VirtualArduino:
         threading.Thread(target=self._drain, args=(self._process.stdout, self._stdout_lines.put), daemon=True).start()
         threading.Thread(target=self._drain, args=(self._process.stderr, self._stderr_lines.append), daemon=True).start()
         self._wait_ready()
-        self._control = socket.create_connection(("127.0.0.1", self.control_port), timeout=CONTROL_TIMEOUT_S)
+        try:
+            self._control = socket.create_connection(("127.0.0.1", self.control_port), timeout=CONTROL_TIMEOUT_S)
+        except OSError as exc:
+            self.close()  # köprü arkada açık kalmasın
+            raise VirtualArduinoError(f"Köprünün kontrol portuna bağlanılamadı: {exc}") from exc
         self._control_reader = self._control.makefile("r", encoding="utf-8")
 
     def _wait_ready(self) -> None:
@@ -95,8 +103,14 @@ class VirtualArduino:
         """Kontrol portuna bir istek yollar, cevabını döndürür."""
         if self._control is None or self._control_reader is None:
             raise VirtualArduinoError("Köprü başlatılmadı")
-        self._control.sendall((json.dumps(message) + "\n").encode("utf-8"))
-        reply = json.loads(self._control_reader.readline())
+        try:
+            self._control.sendall((json.dumps(message) + "\n").encode("utf-8"))
+            line = self._control_reader.readline()
+        except OSError as exc:
+            raise VirtualArduinoError(f"Köprüyle bağlantı koptu: {exc}") from exc
+        if not line:
+            raise VirtualArduinoError("Köprü cevap vermeden kapandı")
+        reply = json.loads(line)
         if "hata" in reply:
             raise VirtualArduinoError(reply["hata"])
         return reply
