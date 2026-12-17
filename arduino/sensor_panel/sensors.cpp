@@ -123,17 +123,21 @@ static void sampleDistance() {
   }
 }
 
-void sensorsUpdate(unsigned long nowMs) {
+bool sensorsUpdate(unsigned long nowMs) {
+  bool sampled = false;
   if (!started || nowMs - lastSampleMs >= SAMPLE_PERIOD_MS) {
     lastSampleMs = nowMs;
     sampleTemperature();
     sampleLight(nowMs);
+    sampled = true;
   }
   if (!started || nowMs - lastDistMs >= DIST_PERIOD_MS) {
     lastDistMs = nowMs;
     sampleDistance();
+    sampled = true;
   }
   started = true;
+  return sampled;
 }
 
 static int16_t averageTemp() {

@@ -61,3 +61,7 @@ bool splitLine(char *line, IncomingLine &out);
 // (aralık denetimi çağıranda: "300" ile "99999999999" ikisi de "aralık dışı" olsun).
 const uint32_t DIGITS_SATURATE = 1000000UL;
 bool parseDigits(const char *text, uint32_t &value);
+
+// "30.5" → 30500 (binde bir). Biçim: rakamlar, isteğe bağlı '.' ve en az bir rakam (bilgisayardaki
+// _FLOAT_RE ile aynı). Üçüncü haneden sonraki ondalıklar atılır; tam kısım DIGITS_SATURATE'te durur.
+bool parseMilli(const char *text, int32_t &value);

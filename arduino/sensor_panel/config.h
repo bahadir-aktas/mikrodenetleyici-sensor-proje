@@ -52,7 +52,27 @@ const uint8_t REASON_OUT_OF_RANGE = 5;
 const uint8_t REASON_AUTO_MODE = 6;
 const uint8_t ACK_OK = 0;                      // ret kodu yok: "OK"
 
+// --- Veri hızı (RATE) ---
+const uint32_t RATE_MIN_HZ = 1;
+const uint32_t RATE_MAX_HZ = 100;
+// Gönderim bu kadar geride kalırsa yeniden hizalanır; daha azında kaçan mesajlar arka arkaya
+// gönderilip yetişilir (yankı ölçümü 25 ms'ye kadar bekletir; 100 Hz'de ortalama korunur).
+const unsigned long MAX_SEND_LAG_US = 100000UL;
+
+// --- Otomatik kurallar (THR, protokol 5.2 ve 7) ---
+// Sıcaklık sınırları binde bir °C (30.0 → 30000): "30.05" gibi değerler de doğru karşılaştırılır.
+const int32_t THR_TEMP_ON_DEFAULT = 30000;     // 30,0 °C'de fan aç
+const int32_t THR_TEMP_OFF_DEFAULT = 28000;    // 28,0 °C'de kapat
+const int32_t THR_TEMP_MIN = 2000;             // 2,0 °C
+const int32_t THR_TEMP_MAX = 110000;           // 110,0 °C
+const uint8_t THR_LIGHT_ON_DEFAULT = 20;       // %20'de LED yak
+const uint8_t THR_LIGHT_OFF_DEFAULT = 30;      // %30'da söndür
+const uint8_t LIGHT_MAX_PCT = 100;
+const uint8_t AUTO_FULL = 255;                 // kural açınca tam güç
+
 // --- Olay kodları ($E, protokol 5.1) ---
+const uint8_t EVENT_FAILSAFE_ON = 20;
+const uint8_t EVENT_FAILSAFE_OFF = 21;
 const uint8_t EVENT_TEMP_FAIL = 10;
 const uint8_t EVENT_LIGHT_FAIL = 11;
 const uint8_t EVENT_ECHO_TIMEOUT = 12;

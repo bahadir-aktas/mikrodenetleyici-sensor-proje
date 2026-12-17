@@ -164,3 +164,35 @@ bool parseDigits(const char *text, uint32_t &value) {
   value = v < DIGITS_SATURATE ? v : DIGITS_SATURATE;
   return true;
 }
+
+bool parseMilli(const char *text, int32_t &value) {
+  const char *dot = strchr(text, '.');
+  uint32_t whole;
+  if (dot == nullptr) {
+    if (!parseDigits(text, whole)) return false;
+    value = (int32_t)(whole * 1000UL);
+    return true;
+  }
+  if (dot == text || dot[1] == '\0') return false;          // ".5" ve "5." geçersiz
+  whole = 0;
+  for (const char *p = text; p < dot; p++) {
+    if (*p < '0' || *p > '9') return false;
+    if (whole < DIGITS_SATURATE) whole = whole * 10 + (uint32_t)(*p - '0');
+  }
+  if (whole > DIGITS_SATURATE) whole = DIGITS_SATURATE;
+  uint32_t fraction = 0;
+  uint8_t places = 0;
+  for (const char *p = dot + 1; *p; p++) {
+    if (*p < '0' || *p > '9') return false;
+    if (places < 3) {
+      fraction = fraction * 10 + (uint32_t)(*p - '0');
+      places++;
+    }
+  }
+  while (places < 3) {
+    fraction *= 10;
+    places++;
+  }
+  value = (int32_t)(whole * 1000UL + fraction);
+  return true;
+}

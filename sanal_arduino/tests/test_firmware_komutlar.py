@@ -2,7 +2,7 @@
 
 Davranış sahte Arduino v2 ile aynı (sahte_arduino.py `_handle_line`, `_apply`): önce değer, sonra mod
 denetlenir; bozuk ya da çok uzun komut satırında okunabilen komut numarasıyla (yoksa 0) ret verilir.
-MODE bu adımda yalnız modu değiştirir; otomatik kural, THR ve RATE M4'te.
+Otomatik kural, THR, RATE ve güvenli durum testleri: test_firmware_mod_hiz.py (M4).
 """
 from __future__ import annotations
 
@@ -10,8 +10,9 @@ import time
 
 import pytest
 
-from firmware_yardimci import data_of, open_port, read_messages, reset_sensors
-from panel.protocol import AckMsg, PingReply, ProtocolError, build_ping, checksum, parse_line
+from firmware_yardimci import (command, data_of, framed, open_port, read_messages, reset_sensors, send_raw,
+                               wait_ack)
+from panel.protocol import AckMsg, PingReply, ProtocolError, build_ping, parse_line
 from sanal import VirtualArduino
 
 WARMUP_S = 0.6
@@ -24,38 +25,6 @@ def arduino(firmware: VirtualArduino) -> VirtualArduino:
     """Modülün sanal kartı, sensör senaryosu varsayılanda."""
     reset_sensors(firmware)
     return firmware
-
-
-def framed(body: str) -> str:
-    """'C,5,FAN,1' → '$C,5,FAN,1*KOD' (doğrulama kodu doğru)."""
-    return f"${body}*{checksum(body)}"
-
-
-def send_raw(port, text: str) -> None:
-    """Satırı olduğu gibi gönderir (sonuna '\\n' eklenir)."""
-    port.write((text + "\n").encode("ascii"))
-
-
-def wait_ack(port, timeout_s: float = 1.0) -> tuple[AckMsg | None, float]:
-    """İlk $A'yı ve gönderimden beri geçen süreyi (ms) bekler; $D ve diğer satırlar atlanır."""
-    start = time.perf_counter()
-    while time.perf_counter() - start < timeout_s:
-        raw = port.readline()
-        if not raw:
-            continue
-        try:
-            msg = parse_line(raw.decode("ascii", errors="replace"))
-        except ProtocolError:
-            continue
-        if isinstance(msg, AckMsg):
-            return msg, (time.perf_counter() - start) * 1000
-    return None, (time.perf_counter() - start) * 1000
-
-
-def command(port, text: str) -> tuple[AckMsg | None, float]:
-    """Satırı gönderip onayını bekler."""
-    send_raw(port, text)
-    return wait_ack(port)
 
 
 def test_led_command_sets_pwm_and_data(arduino: VirtualArduino) -> None:

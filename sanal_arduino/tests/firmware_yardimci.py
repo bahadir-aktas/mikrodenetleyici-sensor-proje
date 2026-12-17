@@ -16,7 +16,7 @@ SKETCH_DIR = REPO / "arduino" / "sensor_panel"
 sys.path.insert(0, str(REPO / "pc" / "tests"))
 sys.path.insert(0, str(REPO / "tools"))
 
-from panel.protocol import DataMsg, EventMsg, ProtocolError, parse_line  # noqa: E402
+from panel.protocol import AckMsg, DataMsg, EventMsg, ProtocolError, checksum, parse_line  # noqa: E402
 
 BAUD = 115200
 READ_TIMEOUT_S = 0.5
@@ -55,12 +55,51 @@ def data_of(messages: list[tuple[str, object]]) -> list[DataMsg]:
     return [msg for _, msg in messages if isinstance(msg, DataMsg)]
 
 
-def events_of(messages: list[tuple[str, object]]) -> list[int]:
+# Güvenli durum olayları (20, 21): bilgisayar 3 sn sessiz kalınca gelir; sensör testleri ping
+# göndermediği için bunları varsayılan olarak saymaz (güvenli durum testleri include_failsafe=True).
+FAILSAFE_EVENTS = (20, 21)
+
+
+def events_of(messages: list[tuple[str, object]], include_failsafe: bool = False) -> list[int]:
     """Toplanan mesajlardan $E olay kodları, geliş sırasıyla."""
-    return [msg.code for _, msg in messages if isinstance(msg, EventMsg)]
+    return [msg.code for _, msg in messages
+            if isinstance(msg, EventMsg) and (include_failsafe or msg.code not in FAILSAFE_EVENTS)]
 
 
-def timed_events(port: serial.SerialBase, seconds: float) -> list[tuple[float, int]]:
+def framed(body: str) -> str:
+    """'C,5,FAN,1' → '$C,5,FAN,1*KOD' (doğrulama kodu doğru)."""
+    return f"${body}*{checksum(body)}"
+
+
+def send_raw(port: serial.SerialBase, text: str) -> None:
+    """Satırı olduğu gibi gönderir (sonuna satır sonu eklenir)."""
+    port.write((text + "\n").encode("ascii"))
+
+
+def wait_ack(port: serial.SerialBase, timeout_s: float = 1.0) -> tuple[AckMsg | None, float]:
+    """İlk $A'yı ve beklemeye başlayalı geçen süreyi (ms) döndürür; $D ve diğer satırlar atlanır."""
+    start = time.perf_counter()
+    while time.perf_counter() - start < timeout_s:
+        raw = port.readline()
+        if not raw:
+            continue
+        try:
+            msg = parse_line(raw.decode("ascii", errors="replace"))
+        except ProtocolError:
+            continue
+        if isinstance(msg, AckMsg):
+            return msg, (time.perf_counter() - start) * 1000
+    return None, (time.perf_counter() - start) * 1000
+
+
+def command(port: serial.SerialBase, text: str) -> tuple[AckMsg | None, float]:
+    """Satırı gönderip onayını bekler."""
+    send_raw(port, text)
+    return wait_ack(port)
+
+
+def timed_events(port: serial.SerialBase, seconds: float,
+                 include_failsafe: bool = False) -> list[tuple[float, int]]:
     """Süre boyunca gelen $E'leri (başlangıçtan geçen sn, olay kodu) olarak toplar."""
     start = time.perf_counter()
     out = []
@@ -72,6 +111,6 @@ def timed_events(port: serial.SerialBase, seconds: float) -> list[tuple[float, i
             msg = parse_line(raw.decode("ascii", errors="replace"))
         except ProtocolError:
             continue
-        if isinstance(msg, EventMsg):
+        if isinstance(msg, EventMsg) and (include_failsafe or msg.code not in FAILSAFE_EVENTS):
             out.append((time.perf_counter() - start, msg.code))
     return out

@@ -11,7 +11,6 @@
 
 static LineReader reader;
 static uint16_t dataSeq = 0;               // 65535'ten sonra 0 (uint16_t taşması)
-static unsigned long sendPeriodUs = 1000000UL / DEFAULT_RATE_HZ;
 static unsigned long nextSendUs = 0;
 
 static void sendHello() {
@@ -48,18 +47,19 @@ static void pollSerial() {
 }
 
 // Gönderim zamanı: bir sonraki = öncekinin planlanan zamanı + aralık (protokol 10, next += period).
-// Bir aralıktan fazla geride kalınırsa (uzun kesinti) art arda gönderim yerine yeniden hizalanır.
+// Kısa gecikmede (ör. 25 ms yankı beklemesi) kaçanlar sonraki turlarda yetişilir; MAX_SEND_LAG_US'tan
+// fazla geride kalınırsa art arda gönderim yerine yeniden hizalanır.
 static void sendIfDue() {
   unsigned long now = micros();
   if ((long)(now - nextSendUs) < 0) return;
   sendData();
-  nextSendUs += sendPeriodUs;
-  if ((long)(now - nextSendUs) >= (long)sendPeriodUs) nextSendUs = now + sendPeriodUs;
+  nextSendUs += dataPeriodUs();
+  if ((long)(now - nextSendUs) >= (long)MAX_SEND_LAG_US) nextSendUs = now + dataPeriodUs();
 }
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
-  actuatorsBegin();
+  actuatorsBegin(millis());
   sensorsBegin();
   sendHello();
   nextSendUs = micros();
@@ -67,6 +67,8 @@ void setup() {
 
 void loop() {
   pollSerial();
-  sensorsUpdate(millis());
+  unsigned long nowMs = millis();
+  if (sensorsUpdate(nowMs)) applyAutoRule(sensorsRead());
+  failsafeUpdate(nowMs);
   sendIfDue();
 }

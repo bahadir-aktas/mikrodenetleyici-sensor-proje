@@ -13,8 +13,9 @@ struct SensorReadings {
 
 void sensorsBegin();
 
-// Her loop() turunda çağrılır: zamanı geldiyse (70 ms) mesafeyi ölçer.
-void sensorsUpdate(unsigned long nowMs);
+// Her loop() turunda çağrılır: zamanı geldiyse örnek alır (sıcaklık/ışık 10 ms, mesafe 70 ms).
+// Yeni örnek alındıysa true (otomatik kural o zaman yeniden değerlendirilir).
+bool sensorsUpdate(unsigned long nowMs);
 
 // Veri mesajı için anlık değerler (sıcaklık ve ışık o an okunur, mesafe son ölçüm).
 SensorReadings sensorsRead();

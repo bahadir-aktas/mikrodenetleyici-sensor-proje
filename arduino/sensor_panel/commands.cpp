@@ -58,12 +58,43 @@ static uint8_t applyLevel(const IncomingLine &in, bool isLed) {
   return ACK_OK;
 }
 
-// MODE: M ya da A. M4: otomatiğe geçince kural hemen uygulanacak.
+// MODE: M ya da A; otomatiğe geçince kural hemen uygulanır.
 static uint8_t applyMode(const IncomingLine &in) {
   if (in.tooManyFields || in.count != 4) return REASON_BAD_VALUE;
   const char *value = in.fields[3];
   if (value[1] != '\0' || (value[0] != MODE_MANUAL && value[0] != MODE_AUTO)) return REASON_BAD_VALUE;
-  setMode(value[0]);
+  setMode(value[0], sensorsRead());
+  return ACK_OK;
+}
+
+// THR,T,açma,kapama (sıcaklık; 2,0 ≤ kapama < açma ≤ 110,0) ya da THR,L,açma,kapama (ışık, tam sayı;
+// 0 ≤ açma < kapama ≤ 100). Otomatik moddaysa yeni kural hemen uygulanır.
+static uint8_t applyThreshold(const IncomingLine &in) {
+  if (in.tooManyFields || in.count != 6) return REASON_BAD_VALUE;
+  const char *kind = in.fields[3];
+  if (strcmp(kind, "T") == 0) {
+    int32_t on, off;
+    if (!parseMilli(in.fields[4], on) || !parseMilli(in.fields[5], off)) return REASON_BAD_VALUE;
+    if (!(THR_TEMP_MIN <= off && off < on && on <= THR_TEMP_MAX)) return REASON_OUT_OF_RANGE;
+    setTempRule(on, off, sensorsRead());
+    return ACK_OK;
+  }
+  if (strcmp(kind, "L") == 0) {
+    uint32_t on, off;
+    if (!parseDigits(in.fields[4], on) || !parseDigits(in.fields[5], off)) return REASON_BAD_VALUE;
+    if (!(on < off && off <= LIGHT_MAX_PCT)) return REASON_OUT_OF_RANGE;
+    setLightRule((uint8_t)on, (uint8_t)off, sensorsRead());
+    return ACK_OK;
+  }
+  return REASON_BAD_VALUE;
+}
+
+// RATE: saniyede 1-100 veri mesajı.
+static uint8_t applyRate(const IncomingLine &in) {
+  uint32_t hz;
+  if (in.tooManyFields || in.count != 4 || !parseDigits(in.fields[3], hz)) return REASON_BAD_VALUE;
+  if (hz < RATE_MIN_HZ || hz > RATE_MAX_HZ) return REASON_OUT_OF_RANGE;
+  setDataRate((uint8_t)hz);
   return ACK_OK;
 }
 
@@ -72,10 +103,13 @@ static uint8_t applyCommand(const IncomingLine &in) {
   if (strcmp(name, "LED") == 0) return applyLevel(in, true);
   if (strcmp(name, "FAN") == 0) return applyLevel(in, false);
   if (strcmp(name, "MODE") == 0) return applyMode(in);
-  return REASON_UNKNOWN_COMMAND;                   // THR ve RATE M4'te; RGB bu kartta yok
+  if (strcmp(name, "THR") == 0) return applyThreshold(in);
+  if (strcmp(name, "RATE") == 0) return applyRate(in);
+  return REASON_UNKNOWN_COMMAND;                   // RGB (isteğe bağlı) bu kartta yok
 }
 
 // $C,<numara>,<AD>,<değerler>: alanlar doğruysa uygular ve onaylar.
+// Biçimi doğru her komut (değeri reddedilse de) "geçerli mesaj" sayılır (sahte Arduino ile aynı).
 static void handleCommand(const IncomingLine &in, uint16_t readableId) {
   uint32_t id;
   if (in.count < 3 || !parseDigits(in.fields[1], id) || id < CMD_ID_MIN || id > CMD_ID_MAX
@@ -83,6 +117,7 @@ static void handleCommand(const IncomingLine &in, uint16_t readableId) {
     sendAck(readableId, REASON_BAD_VALUE);
     return;
   }
+  noteValidMessage(millis());                      // güvenli durumdaysa önce $E,21
   sendAck((uint16_t)id, applyCommand(in));
 }
 
@@ -90,6 +125,7 @@ static void handleCommand(const IncomingLine &in, uint16_t readableId) {
 static void handlePing(const IncomingLine &in) {
   uint32_t id;
   if (in.count != 2 || !parseDigits(in.fields[1], id) || id > CMD_ID_MAX) return;
+  noteValidMessage(millis());
   LineBuilder out;
   out.begin('P');
   out.addUInt(id);
