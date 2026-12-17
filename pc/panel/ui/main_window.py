@@ -8,6 +8,7 @@ ekran 33 ms'lik zamanlayıcıyla (≈30 Hz) toplu güncellenir, mesaj başına �
 from __future__ import annotations
 
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
@@ -29,11 +30,13 @@ from panel.blocking_reader import BlockingWorker
 from panel.commands import CommandResult, CommandTracker
 from panel.measure import (
     PING_METHOD,
+    ClockSync,
     FrameMeter,
     LoopLagMeter,
     PingMeter,
     RateMeter,
     SeriesLog,
+    data_age_ms,
     histogram,
     summarize,
     write_csv,
@@ -87,6 +90,8 @@ READER_THREAD, READER_BLOCKING = "thread", "bloke"
 PING_COUNT = 1000                  # "Ölç" düğmesinin gönderdiği ping sayısı (OLC-01)
 HIST_BINS = 20                      # ekrandaki dağılım grafiğinin kutu sayısı (OLC-03)
 MEASURE_TEXT_S = 0.5                # ölçüm paneli yazılarının yenilenme aralığı
+AGE_PENDING_MAX = 1000              # yaşı ölçülmeyi bekleyen en çok mesaj (100 Hz'de 10 sn)
+CLOCK_WAIT_TEXT = "saat eşitleniyor (ilk ping cevabı bekleniyor)"
 NOT_CONNECTED_MEASURE = "Bağlı değil: ölçüm yapılamadı"
 SIMULATED_PREFIXES = ("socket://", "rfc2217://")    # sahte / sanal Arduino / Wokwi
 NOTE_SIMULATED = "gerçek kart değil (sahte/sanal Arduino): sayılar geçici, gerçek kart ölçümü Faz 9'da"
@@ -136,6 +141,10 @@ class MainWindow(QMainWindow):
         self.command_latency = SeriesLog(window_s=None)   # gönderim → onay, ms (OLC-02)
         self.data_rate = RateMeter()                       # gelen $D/sn (KMT-05, OLC-08)
         self.frames = FrameMeter()                         # FPS, turlar arası süre (OLC-03)
+        self.clock = ClockSync()                           # Arduino ↔ bilgisayar saat farkı (OLC-05)
+        self.data_age = SeriesLog()                        # ölçüm → ekranda görünme, ms (OLC-05)
+        self._age_pending: deque[tuple[int, float]] = deque(maxlen=AGE_PENDING_MAX)  # (millis, varış)
+        self._age_uncertainty_ms: float | None = None      # son saat farkı tahmininin belirsizliği
         self.loop_lag = LoopLagMeter(parent=self)          # olay döngüsü gecikmesi (MIM-01)
         self.ping_meter: PingMeter | None = None           # son "Ölç" (OLC-01)
         self.ping_count = PING_COUNT
@@ -163,6 +172,8 @@ class MainWindow(QMainWindow):
         self.connection = ConnectionPanel()
         self.gauges = {name: SensorGauge(info.label, info.unit, GAUGE_DECIMALS[name])
                        for name, info in SENSORS.items()}
+        for name, gauge in self.gauges.items():
+            gauge.ack_requested.connect(lambda name=name: self.acknowledge_alarm(name))
         self.actuators = ActuatorPanel()
         self.plots = SensorPlots()
         self.thresholds = ThresholdPanel()
@@ -246,6 +257,7 @@ class MainWindow(QMainWindow):
         worker.hello.connect(self.on_hello)
         worker.data.connect(self.on_data)
         worker.ack.connect(self.on_ack)
+        worker.clock_sample.connect(self.on_clock_sample)
         worker.event.connect(self.on_event)
         worker.error.connect(self.on_error)
         worker.counters.connect(self.on_counters)
@@ -380,6 +392,8 @@ class MainWindow(QMainWindow):
         if state in (CLOSED, LOST):
             self.state.mark_gap(time.perf_counter())   # kesinti grafikte çizgiyle birleşmesin
             self.tracker.clear()                        # onayı artık gelemez; kopma ayrıca sayılır
+            self.clock.reset()                          # yeni bağlantıda kart yeniden başlamış olabilir
+            self._age_pending.clear()
         if state == CLOSED:
             self.connection.set_connected(False)
             self._gap_logged = False                    # kapatınca "veri gelmiyor" sayılmaz
@@ -388,6 +402,8 @@ class MainWindow(QMainWindow):
     def on_hello(self, msg: HelloMsg) -> None:
         if self._from_current_worker():
             self.state.mark_gap(time.perf_counter())   # kart yeniden başladı
+            self.clock.reset()                         # millis sıfırlandı: eski saat farkı geçersiz
+            self._age_pending.clear()
             self.errors.set_failsafe(False)            # yeni açılan kart güvenli durumda değil
             self._info_label.setText(f"Arduino yazılımı {msg.fw} · protokol {msg.proto}")
             if self._status == CONNECTED:              # bağlıyken yeniden başladı: kurallar sıfırlandı
@@ -399,8 +415,26 @@ class MainWindow(QMainWindow):
         if self._from_current_worker():
             self.state.on_data(msg, t_arrival)
             self.data_rate.add(t_arrival)                # ölçülen veri hızı (KMT-05, OLC-08)
+            self._age_pending.append((msg.millis, t_arrival))   # yaşı ilk çizildiğinde ölçülür
             if self.recorder is not None:
                 self.recorder.add(msg, t_arrival)        # yalnız belleğe; diske toplu yazılır
+
+    @Slot(float, float, int)
+    def on_clock_sample(self, t_send: float, t_recv: float, millis: int) -> None:
+        """Ping cevabı: saat farkı tahminine örnek (OLC-05)."""
+        if self._from_current_worker():
+            self.clock.add(t_send, t_recv, millis)
+
+    def _measure_data_age(self, now: float) -> None:
+        """Son turdan beri gelen her mesajın yaşını ekranda ilk göründüğü an ölçer (OLC-05)."""
+        estimate = self.clock.estimate(now)
+        if estimate is None:
+            self._age_pending.clear()                  # saat eşitlenmeden gelenler ölçülmez
+            return
+        offset, self._age_uncertainty_ms = estimate[0], estimate[1] * 1000.0
+        while self._age_pending:
+            millis, arrival = self._age_pending.popleft()
+            self.data_age.add(now, data_age_ms(millis, arrival, now, offset))
 
     @Slot(object, float)
     def on_ack(self, msg: AckMsg, t_arrival: float | None = None) -> None:
@@ -552,6 +586,7 @@ class MainWindow(QMainWindow):
         """Grafikleri, göstergeleri, alarmları, hataları ve onay zaman aşımlarını bir kerede günceller."""
         now = time.perf_counter() if now is None else now
         self.plots.update_from(self.state.window(WINDOW_S, now=now), now)
+        self._measure_data_age(now)
         last = self.state.last
         if last is not None:
             stale = self.state.last_arrival is None or now - self.state.last_arrival > STALE_S
@@ -620,6 +655,13 @@ class MainWindow(QMainWindow):
             self.measure_panel.set_text(
                 "loop", f"gecikme ortanca {lag.median:.1f} ms · en çok {lag.max:.1f} ms (son 60 sn)")
         self.measure_panel.set_text("command", _stats_text(self.command_latency.values()))
+        ages = summarize(self.data_age.values())
+        if ages is None:
+            self.measure_panel.set_text("age", CLOCK_WAIT_TEXT if self._status == CONNECTED else "—")
+        else:
+            self.measure_panel.set_text(
+                "age", f"ortanca {ages.median:.1f} ms · %95 {ages.p95:.1f} ms "
+                       f"(± {self._age_uncertainty_ms:.1f} ms, saat farkı ping ile; son 60 sn)")
         rate = self.data_rate.rate(now)
         self.measure_panel.set_text(
             "rate", f"{rate:.1f} Hz (seçilen {self.commands.selected_rate()})".replace(".", ","))
@@ -643,6 +685,7 @@ class MainWindow(QMainWindow):
             "komut_ms": self.command_latency.items(),
             "cizim_arasi_ms": self.frames.intervals.items(),
             "olay_dongusu_ms": self.loop_lag.log.items(),
+            "veri_yasi_ms": self.data_age.items(),
         }
         series.update(extra_series or {})
         write_csv(path, series, conditions)
@@ -670,11 +713,26 @@ class MainWindow(QMainWindow):
             threshold = thresholds[name]
             alarm = self.alarm_tracker.update(name, None if stale else value, threshold, now)
             self._log_alarm_change(name, alarm, value, now)
-            if alarm.is_alarm:
-                limit = threshold.high if alarm is AlarmState.HIGH else threshold.low
-                gauge.set_alarm(f"{ALARM_TEXT[alarm]} ({limit:g} {SENSORS[name].unit})", blink_on)
-            else:
-                gauge.set_alarm(None)
+            self._show_alarm(name, alarm, blink_on)
+
+    def _show_alarm(self, name: str, alarm: AlarmState, blink_on: bool) -> None:
+        gauge = self.gauges[name]
+        if alarm.is_alarm:
+            threshold = self.thresholds.values()[name]
+            limit = threshold.high if alarm is AlarmState.HIGH else threshold.low
+            gauge.set_alarm(f"{ALARM_TEXT[alarm]} ({limit:g} {SENSORS[name].unit})", blink_on,
+                            self.alarm_tracker.acknowledged(name))
+        else:
+            gauge.set_alarm(None)
+
+    def acknowledge_alarm(self, name: str) -> None:
+        """"Alarmı onayla" (G60 / ESK-06): uyarı sessize alınır, işaret normale dönene kadar kalır."""
+        if self.alarm_tracker.acknowledge(name):
+            self.event_log.add(f"Alarm onaylandı: {SENSORS[name].label}")
+            self._show_alarm(name, self._alarms[name], True)
+
+    def alarm_acknowledged(self, name: str) -> bool:
+        return self.alarm_tracker.acknowledged(name)
 
     def _log_alarm_change(self, name: str, alarm: AlarmState, value, now: float) -> None:
         """Alarm geçişlerini olay listesine yazar.

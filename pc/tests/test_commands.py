@@ -110,6 +110,38 @@ def test_clear_drops_pending_without_counting() -> None:
     assert tracker.unacked == 0
 
 
+# --- Ek birim testleri (G45): zaman aşımı sınırı ve bekleyen liste ---------------------------
+def test_expire_boundary_exactly_500_ms() -> None:
+    """499 ms'de beklemede, tam 500 ms'de onaysız sayılır."""
+    tracker = CommandTracker()
+    tracker.sent(1, "LED", (1,), t=0.0)
+    assert tracker.expire(0.499) == []
+    assert [r.cmd_id for r in tracker.expire(0.5)] == [1]
+    assert tracker.unacked == 1
+
+
+def test_pending_lists_in_send_order_and_shrinks_on_ack() -> None:
+    tracker = CommandTracker()
+    tracker.sent(3, "LED", (1,), t=0.0)
+    tracker.sent(4, "FAN", (100,), t=0.01)
+    assert [p.cmd_id for p in tracker.pending()] == [3, 4]
+    tracker.on_ack(AckMsg(3, True), t=0.02)
+    assert [p.cmd_id for p in tracker.pending()] == [4]
+
+
+def test_ack_latency_is_arrival_minus_send() -> None:
+    tracker = CommandTracker()
+    tracker.sent(9, "FAN", (200,), t=1.000)
+    assert tracker.on_ack(AckMsg(9, True), t=1.012).latency_s == pytest.approx(0.012)
+
+
+def test_rejected_ack_is_not_counted_as_unacked() -> None:
+    tracker = CommandTracker()
+    tracker.sent(5, "LED", (1,), t=0.0)
+    tracker.on_ack(AckMsg(5, False, 2), t=0.01)
+    assert tracker.expire(1.0) == [] and tracker.unacked == 0
+
+
 # --- Otomatik kural değerleri (THR; KMT-04, ESK-05) ------------------------------------------
 from panel.commands import RULE_DEFAULTS, parse_rule  # noqa: E402
 

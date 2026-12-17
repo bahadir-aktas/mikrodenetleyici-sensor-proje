@@ -124,7 +124,9 @@ class ConnectionPanel(QWidget):
 
 class SensorGauge(QFrame):
     """Büyük sayısal gösterge: başlık, değer + birim; hatada kırmızı çerçeve, alarmda
-    kırmızımsı zemin ve yanıp sönen uyarı yazısı."""
+    kırmızımsı zemin, yanıp sönen uyarı yazısı ve "Alarmı onayla" düğmesi (G60 / ESK-06)."""
+
+    ack_requested = Signal()
 
     def __init__(self, title: str, unit: str, decimals: int, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -142,20 +144,34 @@ class SensorGauge(QFrame):
         self._alarm_label = QLabel("")
         self._alarm_label.setStyleSheet(ALARM_LABEL_STYLE)
         self._alarm_text = ""
+        self.ack_button = QPushButton("Alarmı onayla")
+        self.ack_button.setToolTip("Uyarıyı sessize alır; değer normale dönene kadar işaret kalır")
+        self.ack_button.setVisible(False)
+        self.ack_button.clicked.connect(self.ack_requested)
         layout = QVBoxLayout(self)
         layout.addWidget(self._title)
         layout.addWidget(self._value)
         layout.addWidget(self._alarm_label)
+        layout.addWidget(self.ack_button)
         self._apply_style()
 
-    def set_alarm(self, text: str | None, visible: bool = True) -> None:
-        """Alarm yazısı (None = alarm yok); visible yanıp sönme evresi."""
+    def set_alarm(self, text: str | None, visible: bool = True, acknowledged: bool = False) -> None:
+        """Alarm yazısı (None = alarm yok); visible yanıp sönme evresi. Onaylanmış alarmın
+        yazısı yanıp sönmez, sonuna "onaylandı" eklenir; onay düğmesi gizlenir."""
         alarm = text is not None
+        if alarm and acknowledged:
+            text, visible = f"{text} · onaylandı", True
         self._alarm_text = text or ""
         self._alarm_label.setText(self._alarm_text if alarm and visible else "")
+        show_ack = alarm and not acknowledged
+        if show_ack != self.ack_button.isVisibleTo(self):
+            self.ack_button.setVisible(show_ack)
         if alarm != self._alarm:
             self._alarm = alarm
             self._apply_style()
+
+    def ack_button_visible(self) -> bool:
+        return self.ack_button.isVisibleTo(self)
 
     def in_alarm(self) -> bool:
         return self._alarm
@@ -563,6 +579,7 @@ MEASURE_ROWS = {
     "screen": "Ekran",
     "loop": "Olay döngüsü",
     "rate": "Veri hızı (ölçülen)",
+    "age": "Veri yaşı (ölçüm → ekran)",
 }
 HIST_BAR_COLOR = (70, 130, 180)
 

@@ -40,6 +40,7 @@ from panel.state import Counters
 HELLO_TIMEOUT_S = 3.0        # port açıldıktan sonra $H için en çok
 LINK_LOST_S = 2.0            # bu kadar geçerli mesaj yoksa KOPTU
 HEARTBEAT_S = 1.0            # BAĞLI iken en az bu sıklıkla ping ya da komut
+MAX_PINGS_IN_FLIGHT = 64     # gönderim anı saklanan en çok ping (saat farkı tahmini, OLC-05)
 RETRY_S = 2.0                # KOPTU'dan sonra yeniden deneme aralığı
 COUNTERS_INTERVAL_S = 0.5    # sayaçların arayüze gönderilme sıklığı
 MAX_PENDING_BYTES = 4 * MAX_LINE_FROM_ARDUINO   # satır sonu gelmeyen veri en çok bu kadar birikir
@@ -84,6 +85,7 @@ class SerialWorker(QObject):
     ack = Signal(object, float)           # AckMsg, varış anı (perf_counter; OLC-02)
     event = Signal(object)                # EventMsg
     ping_reply = Signal(object, float)    # PingReply, varış anı
+    clock_sample = Signal(float, float, int)   # ping gönderim anı, cevap varış anı, millis (OLC-05)
     counters = Signal(dict)               # Counters.as_dict()
     error = Signal(str)                   # kullanıcıya gösterilecek Türkçe mesaj
     finished = Signal()
@@ -113,6 +115,7 @@ class SerialWorker(QObject):
         self._send_lock = threading.Lock()       # komut numarası + yazma birlikte
         self._cmd_id = 0
         self._ping_id = 0
+        self._ping_sent: dict[int, float] = {}   # yolda olan ping'lerin gönderim anı (OLC-05)
         self._counters_sent_at = 0.0
 
     # --- Diğer iş parçacıklarından çağrılabilir ------------------------------------------------
@@ -149,6 +152,9 @@ class SerialWorker(QObject):
         except PortWriteError:
             return None
         self._ping_id = ping_id
+        if len(self._ping_sent) >= MAX_PINGS_IN_FLIGHT:      # cevapsız kalanlar birikmesin
+            self._ping_sent.pop(next(iter(self._ping_sent)))
+        self._ping_sent[ping_id] = writer.last_write
         return ping_id, writer.last_write
 
     # --- İş parçacığında çalışan döngü ---------------------------------------------------------
@@ -250,6 +256,10 @@ class SerialWorker(QObject):
             self.data.emit(msg, t_arrival)
         elif isinstance(msg, PingReply):
             self.ping_reply.emit(msg, t_arrival)
+            with self._send_lock:
+                t_send = self._ping_sent.pop(msg.ping_id, None)
+            if t_send is not None:
+                self.clock_sample.emit(t_send, t_arrival, msg.millis)
         elif isinstance(msg, AckMsg):
             self.ack.emit(msg, t_arrival)
         elif isinstance(msg, EventMsg):

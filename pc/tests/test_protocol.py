@@ -345,3 +345,33 @@ def test_seq_gap(prev: int, cur: int, lost: int) -> None:
 def test_next_cmd_id(cur: int, nxt: int) -> None:
     """Komut numarası 65535'ten sonra 1'e döner (0 kullanılmaz)."""
     assert next_cmd_id(cur) == nxt
+
+
+# --- Ek birim testleri (G45 / TST-02): her belge örneğinden yarım ve bozuk satırlar ----------
+
+@pytest.mark.parametrize("line", EXAMPLES)
+def test_every_truncated_example_is_rejected(line: str) -> None:
+    """Yarım mesaj: doğrulama kodunun son hanesi gelmeden kesilen hiçbir satır kabul edilmez."""
+    full = line.rstrip("\r\n")
+    for cut in range(len(full) - 1):
+        with pytest.raises(ProtocolError):
+            parse_line(full[:cut])
+
+
+@pytest.mark.parametrize("line", EXAMPLES)
+def test_every_single_char_corruption_is_rejected(line: str) -> None:
+    """Bozuk mesaj: '$' ile '*' arasında herhangi bir karakter değişirse satır reddedilir
+    (XOR doğrulama kodu tek karakter değişimini her zaman yakalar)."""
+    full = line.rstrip("\r\n")
+    start, star = full.index("$"), full.index("*")
+    for i in range(start + 1, star):
+        for repl in ("0", "9", "X", ","):
+            if full[i] != repl:
+                with pytest.raises(ProtocolError):
+                    parse_line(full[:i] + repl + full[i + 1:])
+
+
+@pytest.mark.parametrize("line", EXAMPLES)
+def test_example_parses_same_with_or_without_line_end(line: str) -> None:
+    full = line.rstrip("\r\n")
+    assert parse_line(full) == parse_line(full + "\n") == parse_line(full + "\r\n")

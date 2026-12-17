@@ -209,3 +209,78 @@ def test_sensors_tracked_separately() -> None:
     assert tracker.update("temp", 35.0, HIGH30, 0.5) is AlarmState.HIGH
     assert tracker.state("temp") is AlarmState.HIGH
     assert tracker.state("light") is AlarmState.NORMAL
+
+
+# --- Ek birim testleri (G45): eşik mantığının kenar durumları --------------------------------
+def test_direct_jump_from_high_to_low_switches_after_hold() -> None:
+    """Üst alarmdan doğrudan alt eşiğin altına inen değer 0,5 sn sonra alt alarma geçer."""
+    tracker = AlarmTracker()
+    band = Threshold(low=10.0, high=30.0)
+    tracker.update("temp", 40.0, band, 0.0)
+    assert tracker.update("temp", 40.0, band, 0.6) is AlarmState.HIGH
+    assert tracker.update("temp", 5.0, band, 0.7) is AlarmState.HIGH
+    assert tracker.update("temp", 5.0, band, 1.3) is AlarmState.LOW
+
+
+def test_candidate_restarts_when_value_returns_before_hold() -> None:
+    """Eşik aşılıp 0,5 sn dolmadan geri dönerse sayaç sıfırlanır; yeni aşım baştan sayılır."""
+    tracker = AlarmTracker()
+    tracker.update("temp", 31.0, HIGH30, 0.0)
+    tracker.update("temp", 29.0, HIGH30, 0.4)            # geri döndü
+    tracker.update("temp", 31.0, HIGH30, 0.45)           # yeniden aştı
+    assert tracker.update("temp", 31.0, HIGH30, 0.9) is AlarmState.NORMAL    # 0,45 sn sürdü
+    assert tracker.update("temp", 31.0, HIGH30, 1.0) is AlarmState.HIGH
+
+
+def _raise_high(tracker: AlarmTracker) -> None:
+    _feed(tracker, "temp", [(0.0, 35.0), (0.5, 35.0)], HIGH30)
+    assert tracker.state("temp") is AlarmState.HIGH
+
+
+# --- Alarm onayı (G60 / ESK-06) --------------------------------------------------------------
+def test_acknowledge_only_active_alarm() -> None:
+    tracker = AlarmTracker()
+    assert tracker.acknowledge("temp") is False             # alarm yokken onaylanamaz
+    assert tracker.acknowledged("temp") is False
+    _raise_high(tracker)
+    assert tracker.acknowledge("temp") is True
+    assert tracker.acknowledged("temp") is True
+    assert tracker.acknowledge("temp") is False             # ikinci kez: değişiklik yok
+
+
+def test_acknowledged_alarm_stays_until_value_returns_to_normal() -> None:
+    """Onay alarmı bitirmez; durum sürerse işaret kalır (ESK-06 kabulü)."""
+    tracker = AlarmTracker()
+    _raise_high(tracker)
+    tracker.acknowledge("temp")
+    assert _feed(tracker, "temp", [(1.0, 36.0), (2.0, 36.0)], HIGH30)[-1] is AlarmState.HIGH
+    assert tracker.acknowledged("temp") is True
+    tracker.update("temp", None, HIGH30, 2.5)                # veri kesintisi onayı silmez
+    assert tracker.acknowledged("temp") is True
+
+
+def test_new_alarm_after_normal_needs_new_acknowledge() -> None:
+    tracker = AlarmTracker()
+    _raise_high(tracker)
+    tracker.acknowledge("temp")
+    _feed(tracker, "temp", [(1.0, 20.0), (1.5, 20.0)], HIGH30)
+    assert tracker.state("temp") is AlarmState.NORMAL and tracker.acknowledged("temp") is False
+    _feed(tracker, "temp", [(2.0, 35.0), (2.5, 35.0)], HIGH30)
+    assert tracker.state("temp") is AlarmState.HIGH and tracker.acknowledged("temp") is False
+
+
+def test_switch_to_other_side_needs_new_acknowledge() -> None:
+    tracker = AlarmTracker()
+    band = Threshold(low=10.0, high=30.0)
+    _feed(tracker, "temp", [(0.0, 35.0), (0.5, 35.0)], band)
+    tracker.acknowledge("temp")
+    _feed(tracker, "temp", [(1.0, 5.0), (1.5, 5.0)], band)
+    assert tracker.state("temp") is AlarmState.LOW and tracker.acknowledged("temp") is False
+
+
+def test_value_exactly_on_hysteresis_edge_ends_alarm() -> None:
+    """30'da alarm: bant 0,5 °C. 29,6 alarmda kalır; tam 29,5 normale döner."""
+    tracker = AlarmTracker()
+    _feed(tracker, "temp", [(0.0, 31.0), (0.5, 31.0)], HIGH30)
+    assert _feed(tracker, "temp", [(1.0, 29.6), (2.0, 29.6)], HIGH30)[-1] is AlarmState.HIGH
+    assert _feed(tracker, "temp", [(3.0, 29.5), (4.0, 29.5)], HIGH30)[-1] is AlarmState.NORMAL

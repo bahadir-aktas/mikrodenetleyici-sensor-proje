@@ -129,10 +129,25 @@ class AlarmTracker:
         self.hold_s = hold_s
         self._state = {name: AlarmState.NORMAL for name in SENSORS}
         self._candidate: dict[str, tuple[AlarmState, float] | None] = {name: None for name in SENSORS}
+        self._acked = {name: False for name in SENSORS}
 
     def state(self, name: str) -> AlarmState:
         """Bilinen son durum (NORMAL / LOW / HIGH)."""
         return self._state[name]
+
+    def acknowledge(self, name: str) -> bool:
+        """Süren alarmı onaylar (G60 / ESK-06). Yeni onaylandıysa True.
+
+        Onay alarmı bitirmez, yalnız uyarıyı sessize alır; durum değişince (normale dönüş ya da
+        öbür eşik) onay silinir, yeni alarm yeniden onay ister. Veri kesintisi onayı silmez.
+        """
+        if not self._state[name].is_alarm or self._acked[name]:
+            return False
+        self._acked[name] = True
+        return True
+
+    def acknowledged(self, name: str) -> bool:
+        return self._acked[name]
 
     def update(self, name: str, value: float | None, threshold: Threshold, now: float) -> AlarmState:
         if value is None or math.isnan(value):
@@ -150,4 +165,5 @@ class AlarmTracker:
         if now - candidate[1] >= self.hold_s:
             self._state[name] = target
             self._candidate[name] = None
+            self._acked[name] = False
         return self._state[name]

@@ -8,6 +8,7 @@ import pytest
 from panel.measure import (
     FrameMeter,
     PingMeter,
+    RateMeter,
     SeriesLog,
     histogram,
     read_csv,
@@ -162,3 +163,100 @@ def test_ping_meter_lost_ping_frees_slot() -> None:
     meter._on_timer()                                    # 1 gönderildi
     meter._on_timer()                                    # 1 kayıp → 2 gönderildi
     assert sent == [1, 2] and meter.lost == 1
+
+
+# --- Ek birim testleri (G45): istatistik ve sayaçların kenar durumları -----------------------
+def test_summarize_single_value() -> None:
+    s = summarize([7.5])
+    assert (s.n, s.min, s.mean, s.median, s.p95, s.max) == (1, 7.5, 7.5, 7.5, 7.5, 7.5)
+
+
+def test_summarize_order_does_not_matter() -> None:
+    assert summarize([3.0, 1.0, 2.0, 10.0]) == summarize([10.0, 2.0, 1.0, 3.0])
+
+
+def test_summarize_accepts_generator() -> None:
+    assert summarize(x for x in [1.0, 2.0, 3.0]).median == 2.0
+
+
+def test_histogram_counts_add_up() -> None:
+    counts, edges = histogram([1.0, 1.0, 2.0, 30.0, 33.0], bins=4)
+    assert int(sum(counts)) == 5
+    assert len(edges) == 5 and edges[0] == 1.0 and edges[-1] == 33.0
+
+
+def test_series_log_without_window_keeps_everything_and_clears() -> None:
+    log = SeriesLog(window_s=None)
+    for t in range(1000):
+        log.add(float(t), 1.0)
+    assert len(log.items()) == 1000
+    log.clear()
+    assert log.items() == [] and log.values() == []
+
+
+def test_rate_meter_empty_and_window_edges() -> None:
+    meter = RateMeter()
+    assert meter.rate(now=5.0) == 0.0
+    for t in (3.0, 3.5, 4.0, 5.0):
+        meter.add(t)
+    assert meter.rate(now=5.0, window_s=2.0) == pytest.approx(3 / 2.0)   # (3, 5]: 3.0 dışarıda
+    assert meter.count_between(3.0, 4.0) == 2                            # [3, 4): 3.0 ve 3.5
+
+
+# --- Veri yaşı (G62 / OLC-05): saat farkı tahmini ---------------------------------------------
+from panel.measure import CLOCK_DRIFT, CLOCK_WINDOW_S, ClockSync, data_age_ms  # noqa: E402
+
+
+def test_clock_sync_empty_has_no_estimate() -> None:
+    assert ClockSync().estimate(now=1.0) is None
+
+
+def test_clock_sync_single_sample_uses_midpoint() -> None:
+    """Arduino millis'i ping'in gidiş-dönüşünün ortasında okudu varsayılır; belirsizlik RTT/2."""
+    sync = ClockSync()
+    sync.add(t_send=100.000, t_recv=100.010, millis=5000)
+    offset, uncertainty = sync.estimate(now=100.010)
+    assert offset == pytest.approx(100.005 - 5.000)
+    assert uncertainty == pytest.approx(0.005)
+
+
+def test_clock_sync_prefers_shortest_round_trip() -> None:
+    sync = ClockSync()
+    sync.add(100.000, 100.040, 5000)        # yavaş (kuyrukta beklemiş)
+    sync.add(100.500, 100.502, 5501)        # hızlı
+    sync.add(101.000, 101.030, 6000)
+    offset, uncertainty = sync.estimate(now=101.030)
+    assert offset == pytest.approx(100.501 - 5.501)
+    assert uncertainty == pytest.approx(0.001 + CLOCK_DRIFT * (101.030 - 100.502))
+
+
+def test_clock_sync_old_sample_loses_to_drift() -> None:
+    """Saat kayması (seramik rezonatör ±%0,5) eski örneğin belirsizliğini büyütür."""
+    sync = ClockSync()
+    sync.add(100.000, 100.002, 5000)        # çok iyi ama 8 sn önce
+    sync.add(107.990, 108.000, 12990)       # biraz daha yavaş ama taze
+    offset, _ = sync.estimate(now=108.0)
+    assert offset == pytest.approx(107.995 - 12.990)
+
+
+def test_clock_sync_window_and_reset() -> None:
+    sync = ClockSync()
+    sync.add(100.0, 100.01, 5000)
+    assert sync.estimate(now=100.01 + CLOCK_WINDOW_S + 0.1) is None     # çok eski örnek
+    sync.add(200.0, 200.01, 1000)
+    sync.reset()                                                        # kart yeniden başladı
+    assert sync.estimate(now=200.01) is None
+
+
+def test_data_age_from_millis_and_offset() -> None:
+    """Ölçüm anı = millis + saat farkı; yaş = ekranda görünme anı − ölçüm anı."""
+    offset = 95.0                                       # Arduino millis 0 ↔ bilgisayar 95,0 sn
+    assert data_age_ms(millis=5000, arrival=100.010, shown=100.020, offset=offset) == pytest.approx(20.0)
+
+
+def test_data_age_never_below_time_since_arrival() -> None:
+    """Ölçüm varıştan önce yapılmıştır: tahmin daha küçük çıkarsa (saat farkı hatası) yaş en az
+    varıştan ekrana kadar geçen süredir; negatif çıkmaz."""
+    offset = 95.050                                     # hatalı: ölçümü varıştan sonraya koyar
+    age = data_age_ms(millis=5000, arrival=100.010, shown=100.020, offset=offset)
+    assert age == pytest.approx(10.0)

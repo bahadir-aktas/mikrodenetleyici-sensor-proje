@@ -1,6 +1,7 @@
 """Ölçüm araçları (G28–G31, G35; OLC-01..04, OLC-07, MIM-01).
 
-Saf kısım (Qt'siz): istatistik, histogram, zaman pencereli kayıt, FPS sayacı, CSV.
+Saf kısım (Qt'siz): istatistik, histogram, zaman pencereli kayıt, FPS sayacı, CSV,
+saat farkı tahmini ve veri yaşı (G62 / OLC-05).
 Qt'li kısım: ping ile gidiş-dönüş ölçümü (PingMeter) ve olay döngüsü gecikmesi (LoopLagMeter).
 Bütün zamanlar time.perf_counter() saniyesi, bütün süreler milisaniye.
 """
@@ -21,6 +22,8 @@ WINDOW_S = 60.0                  # canlı dağılımlar için son 60 sn (OLC-03)
 LOOP_LAG_INTERVAL_MS = 10        # olay döngüsü gecikmesi ölçen zamanlayıcının aralığı
 PING_TIMEOUT_S = 1.0             # bu kadar sürede cevaplanmayan ping kayıp sayılır
 PING_METHOD = "dur-bekle (yolda tek ping; sonraki cevap ya da 1 sn zaman aşımından sonra)"
+CLOCK_WINDOW_S = 10.0            # saat farkı için bu kadar eski ping örnekleri kullanılır (OLC-05)
+CLOCK_DRIFT = 0.005              # Arduino saat kayması üst sınırı (seramik rezonatör ±%0,5)
 CSV_COMMENT = "# "
 CSV_SERIES = "#diziler: "        # dizi adları (örneği olmayan dizi de geri okunsun)
 
@@ -98,6 +101,48 @@ class SeriesLog:
 
     def clear(self) -> None:
         self._items.clear()
+
+
+class ClockSync:
+    """Arduino saati (millis) ile bilgisayar saati arasındaki farkın tahmini (G62 / OLC-05).
+
+    Her ping cevabı bir örnektir: (gönderim anı, varış anı, cevaptaki millis). Arduino millis'i
+    gidiş-dönüşün ortasında okudu varsayılır; hata en çok RTT/2'dir. Arduino saati kayar
+    (Uno'nun seramik rezonatörü ±%0,5 → saniyede 5 ms'ye kadar), bu yüzden örneğin belirsizliği
+    yaşıyla büyür: RTT/2 + CLOCK_DRIFT × (şimdi − varış). En küçük belirsizlikli örnek seçilir.
+    Kart yeniden başlayınca (millis sıfırlanır) reset() çağrılır.
+    """
+
+    def __init__(self, window_s: float = CLOCK_WINDOW_S, max_items: int = 256) -> None:
+        self.window_s = window_s
+        self._samples: deque[tuple[float, float, float]] = deque(maxlen=max_items)
+
+    def add(self, t_send: float, t_recv: float, millis: int) -> None:
+        self._samples.append((t_send, t_recv, millis / 1000.0))
+
+    def reset(self) -> None:
+        self._samples.clear()
+
+    def estimate(self, now: float) -> tuple[float, float] | None:
+        """(saat farkı sn, belirsizlik sn): bilgisayar anı = millis/1000 + saat farkı. Örnek yoksa None."""
+        best: tuple[float, float] | None = None
+        for t_send, t_recv, arduino_s in self._samples:
+            if now - t_recv > self.window_s:
+                continue
+            uncertainty = (t_recv - t_send) / 2.0 + CLOCK_DRIFT * max(0.0, now - t_recv)
+            if best is None or uncertainty < best[1]:
+                best = ((t_send + t_recv) / 2.0 - arduino_s, uncertainty)
+        return best
+
+
+def data_age_ms(millis: int, arrival: float, shown: float, offset: float) -> float:
+    """Veri yaşı: ölçüm anı (millis + saat farkı) ile ekranda görünme anı arasındaki süre (ms).
+
+    Ölçüm varıştan önce yapılmıştır; saat farkı hatası ölçümü varıştan sonraya koyarsa yaş en az
+    varıştan ekrana kadar geçen süre alınır (negatif yaş çıkmaz).
+    """
+    measured_at = min(millis / 1000.0 + offset, arrival)
+    return (shown - measured_at) * 1000.0
 
 
 class FrameMeter:
