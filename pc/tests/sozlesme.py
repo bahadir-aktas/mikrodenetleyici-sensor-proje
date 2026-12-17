@@ -83,6 +83,7 @@ def _wait_hello(port: serial.SerialBase, result: ContractResult) -> bool:
 def run_contract(url: str, n: int = 100, expected_rate_hz: float = EXPECTED_RATE_HZ) -> ContractResult:
     """url'deki cihaza bağlanıp sözleşmeyi dener (url: socket://host:port ya da COM3)."""
     result = ContractResult()
+    ping_target = min(PING_COUNT, n)          # veri sayısından fazla ping gönderilemez
     ping_every = max(1, n // PING_COUNT)
     sent_at: dict[int, float] = {}
     arrivals: list[float] = []
@@ -117,7 +118,7 @@ def run_contract(url: str, n: int = 100, expected_rate_hz: float = EXPECTED_RATE
                     result.lost_count += seq_gap(prev_seq, msg.seq)
                 prev_seq = msg.seq
                 result.data_count += 1
-                if result.data_count % ping_every == 0 and result.pings_sent < PING_COUNT:
+                if result.data_count % ping_every == 0 and result.pings_sent < ping_target:
                     result.pings_sent += 1
                     sent_at[result.pings_sent] = time.perf_counter()
                     port.write((build_ping(result.pings_sent) + "\n").encode("ascii"))
@@ -128,8 +129,8 @@ def run_contract(url: str, n: int = 100, expected_rate_hz: float = EXPECTED_RATE
 
     if result.lost_count:
         result.problems.append(f"sıra numaralarında {result.lost_count} kayıp")
-    if result.pings_answered < result.pings_sent or result.pings_sent < PING_COUNT:
-        result.problems.append(f"ping: {result.pings_answered}/{PING_COUNT} yanıtlandı")
+    if result.pings_answered < ping_target:
+        result.problems.append(f"ping: {result.pings_answered}/{ping_target} yanıtlandı")
     if len(arrivals) >= 2:
         result.rate_hz = (len(arrivals) - 1) / (arrivals[-1] - arrivals[0])
     if abs(result.rate_hz - expected_rate_hz) > RATE_TOLERANCE_HZ:

@@ -151,6 +151,43 @@ def test_latency_option_delays_ping_reply() -> None:
     assert elapsed >= 0.1
 
 
+def test_latency_does_not_lower_rate() -> None:
+    """Gecikme yalnız teslimi geciktirir; hız 20 ± 1 Hz kalır, sıra bozulmaz."""
+    device = FakeArduino(port=0, hello_delay_s=0.1, latency_ms=100, jitter_ms=30, seed=2)
+    device.start()
+    try:
+        client = Client(device.port)
+        wait_hello(client)
+        client.read_msg()
+        t0 = time.perf_counter()
+        msgs = [client.read_msg() for _ in range(60)]
+        rate = 60 / (time.perf_counter() - t0)
+        client.close()
+    finally:
+        device.stop()
+    assert 19.0 <= rate <= 21.0
+    seqs = [m.seq for m in msgs]
+    assert seqs == list(range(seqs[0], seqs[0] + 60))
+
+
+def test_endless_line_is_dropped_and_counted(fake: FakeArduino) -> None:
+    """Satır sonu gelmeyen uzun girdi birikmez: atılır, bir bozuk satır sayılır."""
+    client = Client(fake.port)
+    wait_hello(client)
+    client.sock.sendall(b"X" * 5000)
+    client.send("")                 # uzun girdinin sonu
+    client.send(build_ping(9))
+    for _ in range(20):
+        msg = client.read_msg()
+        if isinstance(msg, PingReply):
+            break
+    else:
+        pytest.fail("ping cevabı gelmedi")
+    client.close()
+    assert msg.ping_id == 9
+    assert fake.bad_lines == 1
+
+
 def test_command_line_options() -> None:
     """Komut satırı: --port, --gecikme, --titreme, --hiz."""
     args = build_arg_parser().parse_args(["--port", "7790", "--gecikme", "5", "--titreme", "2", "--hiz", "50"])

@@ -87,6 +87,8 @@ pc/panel/ui/panels.py                     Eşik, komut, hata ve ölçüm panelle
 pc/tests/                                 Otomatik testler (ör. test_protocol.py)
 pc/requirements.txt                       Kurulacak Python paketleri
 sahte_arduino/sahte_arduino.py            Gerçek kart yokken onun yerine geçen Python programı (port 7777)
+sahte_arduino/tests/                      Sahte Arduino testleri
+pc/tests/sozlesme.py                      Ortak sözleşme testi: sahte, sanal ve gerçek kart aynı ölçütle denenir
 sanal_arduino/kopru.mjs                   Sanal Arduino: derlenmiş Arduino kodunu benzetilmiş Uno'da çalıştırır (avr8js, Node.js; seri port 7778, test kontrol portu 7779)
 sanal_arduino/sanal.py                    Sanal Arduino'yu Python testlerinden başlatıp yöneten yardımcı
 sanal_arduino/ornekler/                   Sanal Arduino'yu doğrulayan küçük Arduino programları
@@ -189,3 +191,4 @@ mesaj biçimini değiştirme.
 | 1 (taslak, düzeltme) | 2026-12-06 | Gözden geçirme sonrası: LM35 için A0–GND 100 kΩ direnç; yalnız aktif buzzer; `pulseIn` zaman aşımı 25000 µs ve mesafe 70 ms'de bir; görev sayısı (50 + 5 artı, G49 yok); kabul ölçütlerinin yeri ve "bitti" tanımı eklendi; "hata kodu" yerine "sensör hata maskesi" |
 | 1 (taslak, kullanım) | 2026-12-06 | Kullanım yolu: dosyalar ChatGPT/Claude "Proje" özelliğine bir kez yüklenir (önerilen); yapıştırma yedek yol. Kurallar değişmedi |
 | 1 (klasörler) | 2026-12-17 | Bölüm 4'e geliştirme ortamı dosyaları eklendi: `sanal_arduino/` (kartsız Arduino testi), `tools/` (kartsız derleme), test ayarları. Mevcut dosya adları ve kurallar değişmedi |
+| 1 (klasörler 2) | 2026-12-17 | Bölüm 4'e `sahte_arduino/tests/` ve `pc/tests/sozlesme.py` (ortak sözleşme testi) eklendi. Mevcut dosya adları ve kurallar değişmedi |

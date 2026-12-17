@@ -28,6 +28,18 @@ def test_contract_passes_with_fake(fake_url: str) -> None:
     assert 19.0 <= result.rate_hz <= 21.0
 
 
+def test_contract_with_few_messages() -> None:
+    """10'dan az veriyle de çalışır: ping sayısı veri sayısını geçmez."""
+    device = FakeArduino(port=0, hello_delay_s=0.1)
+    device.start()
+    try:
+        result = run_contract(device.url, n=5)
+    finally:
+        device.stop()
+    assert result.ok, result.problems
+    assert result.pings_sent == 5 and result.pings_answered == 5
+
+
 def test_contract_detects_wrong_rate() -> None:
     """Sözleşme yanlış hızı yakalar (testin boş geçmediğinin kanıtı)."""
     device = FakeArduino(port=0, hello_delay_s=0.1, rate_hz=15.0)
