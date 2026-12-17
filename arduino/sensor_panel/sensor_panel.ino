@@ -43,7 +43,7 @@ static void pollSerial() {
   while (Serial.available() > 0) {
     LineStatus status = reader.feed((char)Serial.read());
     if (status == LineStatus::READY) handleLine(reader.line());
-    else if (status == LineStatus::TOO_LONG) handleTooLong();
+    else if (status == LineStatus::TOO_LONG) handleTooLong(reader.line());
   }
 }
 

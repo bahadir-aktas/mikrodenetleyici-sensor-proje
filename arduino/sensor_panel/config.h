@@ -38,6 +38,20 @@ const uint16_t LIGHT_RAW_LOW_MAX = 2;          // ham 0-2: LDR kablosu kopuk
 const uint16_t LIGHT_RAW_HIGH_MIN = 1021;      // ham 1021-1023: bölücü direnci kopuk
 const unsigned long LIGHT_FAIL_MS = 1000;      // uç değer bu kadar sürerse LIGHT_FAIL
 
+// --- Komutlar ($C, protokol 5.2) ve ret kodları ($A, protokol 5.1) ---
+const char MODE_MANUAL = 'M';
+const char MODE_AUTO = 'A';
+const uint32_t CMD_ID_MIN = 1;
+const uint32_t CMD_ID_MAX = 65535;
+const uint32_t PWM_MAX = 255;
+const uint8_t REASON_UNKNOWN_COMMAND = 1;
+const uint8_t REASON_BAD_VALUE = 2;
+const uint8_t REASON_BAD_CHECKSUM = 3;
+const uint8_t REASON_TOO_LONG = 4;
+const uint8_t REASON_OUT_OF_RANGE = 5;
+const uint8_t REASON_AUTO_MODE = 6;
+const uint8_t ACK_OK = 0;                      // ret kodu yok: "OK"
+
 // --- Olay kodları ($E, protokol 5.1) ---
 const uint8_t EVENT_TEMP_FAIL = 10;
 const uint8_t EVENT_LIGHT_FAIL = 11;

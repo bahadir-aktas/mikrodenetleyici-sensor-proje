@@ -3,7 +3,7 @@
 
 static uint8_t led = 0;
 static uint8_t fan = 0;
-static char mode = 'M';
+static char mode = MODE_MANUAL;
 
 void actuatorsBegin() {
   pinMode(PIN_LED, OUTPUT);
@@ -12,8 +12,10 @@ void actuatorsBegin() {
   digitalWrite(PIN_FAN_DIR, LOW);
   setLed(0);
   setFan(0);
-  mode = 'M';
+  mode = MODE_MANUAL;
 }
+
+void setMode(char value) { mode = value; }
 
 void setLed(uint8_t value) {
   led = value;

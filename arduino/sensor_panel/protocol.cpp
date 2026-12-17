@@ -14,8 +14,7 @@ static char hexDigit(uint8_t nibble) {
 static int8_t hexValue(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  return -1;
+  return -1;                                       // küçük harf kabul edilmez (protokol 10: büyük harf)
 }
 
 // --- LineBuilder ---
@@ -155,14 +154,13 @@ bool splitLine(char *line, IncomingLine &out) {
   return true;
 }
 
-bool parseUInt(const char *text, uint32_t max, uint32_t &value) {
+bool parseDigits(const char *text, uint32_t &value) {
   if (*text == '\0') return false;
   uint32_t v = 0;
   for (; *text; text++) {
     if (*text < '0' || *text > '9') return false;
-    v = v * 10 + (uint32_t)(*text - '0');
-    if (v > max) return false;
+    if (v < DIGITS_SATURATE) v = v * 10 + (uint32_t)(*text - '0');
   }
-  value = v;
+  value = v < DIGITS_SATURATE ? v : DIGITS_SATURATE;
   return true;
 }

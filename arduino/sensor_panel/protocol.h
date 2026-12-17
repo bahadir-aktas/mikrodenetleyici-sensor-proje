@@ -57,5 +57,7 @@ struct IncomingLine {
 // Satırı yerinde böler. '$' ile başlamıyor ya da '*' + 2 hane yoksa false (çöp satır).
 bool splitLine(char *line, IncomingLine &out);
 
-// "42" → 42. Yalnız rakam, boş değil, max'ı aşmıyor; değilse false.
-bool parseUInt(const char *text, uint32_t max, uint32_t &value);
+// "42" → 42. Yalnız rakam ve boş değilse true; çok büyük sayı DIGITS_SATURATE'te durur
+// (aralık denetimi çağıranda: "300" ile "99999999999" ikisi de "aralık dışı" olsun).
+const uint32_t DIGITS_SATURATE = 1000000UL;
+bool parseDigits(const char *text, uint32_t &value);

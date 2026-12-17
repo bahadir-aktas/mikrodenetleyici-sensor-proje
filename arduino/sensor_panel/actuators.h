@@ -9,3 +9,4 @@ void setFan(uint8_t value);
 uint8_t ledValue();
 uint8_t fanValue();
 char currentMode();                  // 'M' ya da 'A'
+void setMode(char value);            // MODE_MANUAL ya da MODE_AUTO (otomatik kural M4'te)
