@@ -63,15 +63,27 @@ class RateMeter:
 
     def __init__(self, max_items: int = 2000) -> None:      # 100 Hz'de 20 sn
         self._times: deque[float] = deque(maxlen=max_items)
+        self._dropped = False                                 # bellekten düşen varış oldu mu
+
+    @classmethod
+    def for_duration(cls, rate_hz: float, seconds: float, margin: float = 1.5) -> RateMeter:
+        """rate_hz'de en az seconds saniyeyi (payla) tutan sayaç (uzun ölçüm araçları için)."""
+        return cls(max_items=max(2000, int(rate_hz * seconds * margin) + 100))
 
     def __len__(self) -> int:
         return len(self._times)
 
     def add(self, t: float) -> None:
+        if len(self._times) == self._times.maxlen:
+            self._dropped = True
         self._times.append(t)
 
     def count_between(self, t0: float, t1: float) -> int:
-        """[t0, t1) aralığında gelen mesaj sayısı."""
+        """[t0, t1) aralığında gelen mesaj sayısı. Aralığın başı bellekten düşmüşse ValueError
+        (eksik sayıp hızı düşük göstermek yerine)."""
+        if self._dropped and self._times and t0 < self._times[0]:
+            raise ValueError(f"RateMeter belleği ({self._times.maxlen} varış) {t0:.3f} anını "
+                             f"kapsamıyor; RateMeter.for_duration ile daha büyük sayaç kullanın")
         return sum(1 for t in self._times if t0 <= t < t1)
 
     def rate(self, now: float, window_s: float = 2.0) -> float:

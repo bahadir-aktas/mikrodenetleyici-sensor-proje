@@ -20,6 +20,13 @@ def test_slope_of_flat_and_growing_series() -> None:
     assert memory_slope_mb_per_min(growing[:1]) is None              # tek örnekle eğim yok
 
 
+def test_unknown_rate_rejected_before_starting(tmp_path) -> None:
+    """İnceleme bulgusu 6: listede olmayan hız, pencere ve sahte Arduino açılmadan reddedilir."""
+    with pytest.raises(ValueError, match="10, 20, 50, 100"):
+        run_endurance(seconds=1.0, rate_hz=30, out_dir=tmp_path)
+    assert not (tmp_path / "dayaniklilik.csv").exists()
+
+
 def test_short_run_writes_samples_and_summary(qtbot, tmp_path) -> None:
     result = run_endurance(seconds=6.0, sample_s=1.0, rate_hz=20, out_dir=tmp_path)
     rows, summary = result["rows"], result["summary"]

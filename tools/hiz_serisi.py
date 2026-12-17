@@ -33,7 +33,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from panel import csvio
-from panel.measure import PingMeter, SeriesLog, summarize
+from panel.measure import PingMeter, RateMeter, SeriesLog, summarize
 from panel.ui.main_window import MainWindow
 from sahte_arduino import FakeArduino
 
@@ -73,6 +73,7 @@ def _measure_rate(win: MainWindow, rate: int, seconds: float) -> dict:
         raise RuntimeError(f"RATE {rate} uygulanamadı: {win.commands.result_text()}")
     _wait(WARMUP_S)
     prepare_meters(win)
+    win.data_rate = RateMeter.for_duration(rate, seconds)   # varsayılan bellek 100 Hz'de ≈20 sn
     fps = SeriesLog(window_s=None)
 
     def sample_fps() -> None:

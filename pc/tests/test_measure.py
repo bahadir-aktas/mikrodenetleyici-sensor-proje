@@ -203,6 +203,23 @@ def test_rate_meter_empty_and_window_edges() -> None:
     assert meter.count_between(3.0, 4.0) == 2                            # [3, 4): 3.0 ve 3.5
 
 
+def test_rate_meter_refuses_window_older_than_its_memory() -> None:
+    """İnceleme bulgusu 2: bellekten düşmüş varışları sayamaz; yanlış (düşük) sayı yerine hata."""
+    meter = RateMeter(max_items=100)
+    for i in range(300):
+        meter.add(i * 0.01)                                  # 100 Hz, 3 sn
+    assert meter.count_between(2.5, 3.0) == 50               # bellekte: doğru
+    with pytest.raises(ValueError):
+        meter.count_between(0.0, 3.0)                        # 0–2 sn düşmüş
+
+
+def test_rate_meter_capacity_for() -> None:
+    meter = RateMeter.for_duration(rate_hz=100, seconds=30)
+    for i in range(3000):
+        meter.add(i * 0.01)
+    assert meter.count_between(0.0, 30.0) == 3000
+
+
 # --- Veri yaşı (G62 / OLC-05): saat farkı tahmini ---------------------------------------------
 from panel.measure import CLOCK_DRIFT, CLOCK_WINDOW_S, ClockSync, data_age_ms  # noqa: E402
 

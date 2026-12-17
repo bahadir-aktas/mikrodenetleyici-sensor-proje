@@ -34,6 +34,7 @@ from panel import csvio
 from panel.measure import SeriesLog, summarize
 from panel.reader import CONNECTED
 from panel.ui.main_window import MainWindow
+from panel.ui.panels import RATE_CHOICES
 from sahte_arduino import FakeArduino
 
 DEFAULT_SECONDS = 30 * 60.0
@@ -93,6 +94,8 @@ def run_endurance(seconds: float = DEFAULT_SECONDS, sample_s: float = DEFAULT_SA
                   rate_hz: int = DEFAULT_RATE_HZ, out_dir: Path = OUT_DIR,
                   progress=None) -> dict:
     """Çalıştırır; {"rows": [...], "summary": {...}} döndürür, out_dir/dayaniklilik.csv yazar."""
+    if rate_hz not in RATE_CHOICES:
+        raise ValueError(f"Veri hızı {', '.join(map(str, RATE_CHOICES))} Hz'den biri olmalı: {rate_hz}")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     device = FakeArduino(port=0, rate_hz=rate_hz, hello_delay_s=0.1, seed=1)
@@ -219,7 +222,7 @@ def _write_csv(path: Path, rows: list[dict], summary: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Uzun süreli çalışma testi (sahte Arduino)")
     parser.add_argument("--sure", type=float, default=DEFAULT_SECONDS, help="süre (sn), varsayılan 1800")
-    parser.add_argument("--hiz", type=int, default=DEFAULT_RATE_HZ, help="veri hızı (Hz)")
+    parser.add_argument("--hiz", type=int, default=DEFAULT_RATE_HZ, choices=RATE_CHOICES, help="veri hızı (Hz)")
     parser.add_argument("--aralik", type=float, default=DEFAULT_SAMPLE_S, help="örnek aralığı (sn)")
     parser.add_argument("--cikti", type=Path, default=OUT_DIR, help="çıktı klasörü")
     args = parser.parse_args(argv)

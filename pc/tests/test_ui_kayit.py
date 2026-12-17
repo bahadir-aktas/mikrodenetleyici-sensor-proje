@@ -187,6 +187,21 @@ def test_recording_to_unwritable_path_reports_error(win: MainWindow, tmp_path) -
     assert any("Veri kaydı başlatılamadı" in e for e in win.event_log.entries())
 
 
+def test_write_error_during_recording_closes_file(win: MainWindow, tmp_path) -> None:
+    """İnceleme bulgusu 5: diske yazılamayınca kayıt durur ve dosya kapanır (açık kalmaz)."""
+    class FailingWriter:
+        def writerows(self, rows) -> None:
+            raise OSError("disk dolu")
+
+    assert win.start_recording(tmp_path / "veri.csv")
+    recorder = win.recorder
+    win.on_data(_data(1), 10.0)
+    recorder._writer = FailingWriter()
+    win.refresh(now=10.0)
+    assert win.recorder is None and recorder.closed
+    assert any("kayıt durdu" in e for e in win.event_log.entries())
+
+
 # --- Bağlantı yokken kaydırıcı (ertelenen iş 12) ------------------------------------------------
 def test_slider_returns_at_once_when_command_cannot_be_sent(win: MainWindow) -> None:
     """Bağlı değilken kaydırıcı oynatılınca hemen gerçek (son bilinen) değere döner;

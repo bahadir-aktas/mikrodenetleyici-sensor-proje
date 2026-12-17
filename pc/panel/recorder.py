@@ -50,16 +50,30 @@ class DataRecorder:
         if self._file is None or not self._pending:
             return
         rows = [self._row(msg, t, wall) for msg, t, wall in self._pending]
-        self._pending.clear()
         self._writer.writerows(rows)
         self._file.flush()
+        self._pending.clear()                 # yalnız yazım başarılıysa: hatada satırlar kalır
 
     def close(self) -> None:
+        """Kalanları yazar ve dosyayı kapatır; yazım hata verse de dosya kapanır (hata yükselir)."""
         if self._file is None:
             return
-        self.flush()
-        self._file.close()
-        self._file = None
+        try:
+            self.flush()
+        finally:
+            self._release()
+
+    def abort(self) -> None:
+        """Yazım hatasından sonra: yazmayı denemeden dosyayı bırakır, hata yükseltmez."""
+        self._release()
+
+    def _release(self) -> None:
+        file, self._file = self._file, None
+        if file is not None:
+            try:
+                file.close()
+            except OSError:
+                pass                          # kapanırken arabelleği boşaltamadı: zaten hata bildirildi
 
     def _row(self, msg: DataMsg, t_arrival: float, wall: float) -> list[str]:
         f = csvio.format_number

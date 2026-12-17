@@ -540,6 +540,7 @@ class MainWindow(QMainWindow):
             self.recorder.flush()
         except OSError as exc:
             self.event_log.add(f"Veri kaydı yazılamadı, kayıt durdu: {exc}")
+            self.recorder.abort()                        # dosya açık kalmasın
             self.recorder = None
             self.record_button.setText(RECORD_TEXT)
             return
@@ -720,8 +721,10 @@ class MainWindow(QMainWindow):
         if alarm.is_alarm:
             threshold = self.thresholds.values()[name]
             limit = threshold.high if alarm is AlarmState.HIGH else threshold.low
-            gauge.set_alarm(f"{ALARM_TEXT[alarm]} ({limit:g} {SENSORS[name].unit})", blink_on,
-                            self.alarm_tracker.acknowledged(name))
+            # Eşik silinince alarm süre koşulu (0,5 sn) dolana kadar sürer; o arada sınır yazılmaz.
+            text = ALARM_TEXT[alarm] if limit is None else \
+                f"{ALARM_TEXT[alarm]} ({limit:g} {SENSORS[name].unit})"
+            gauge.set_alarm(text, blink_on, self.alarm_tracker.acknowledged(name))
         else:
             gauge.set_alarm(None)
 

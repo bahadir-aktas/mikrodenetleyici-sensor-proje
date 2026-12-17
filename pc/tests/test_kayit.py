@@ -3,6 +3,8 @@
 import json
 import math
 
+import pytest
+
 from panel.alarms import Threshold
 from panel.csvio import DELIMITER, ENCODING, format_number, parse_number
 from panel.measure import read_csv, write_csv
@@ -94,6 +96,40 @@ def test_recorder_close_is_idempotent(tmp_path) -> None:
 
 
 # --- Ayar dosyası (ESK-07) ----------------------------------------------------------------------
+class _FailingWriter:
+    def writerows(self, rows) -> None:
+        raise OSError("disk dolu")
+
+
+def test_failed_flush_keeps_pending_rows(tmp_path) -> None:
+    """İnceleme bulgusu 5: yazılamayan satırlar silinmez (sonra yeniden denenebilir)."""
+    rec = DataRecorder(tmp_path / "veri.csv")
+    rec.add(_msg(1), 1.0)
+    good_writer, rec._writer = rec._writer, _FailingWriter()
+    with pytest.raises(OSError):
+        rec.flush()
+    rec._writer = good_writer
+    rec.close()
+    assert [row["sira"] for row in read_data_csv(tmp_path / "veri.csv")] == [1]
+
+
+def test_close_releases_file_even_if_write_fails(tmp_path) -> None:
+    rec = DataRecorder(tmp_path / "veri.csv")
+    rec.add(_msg(1), 1.0)
+    rec._writer = _FailingWriter()
+    with pytest.raises(OSError):
+        rec.close()
+    assert rec.closed
+
+
+def test_abort_closes_without_raising(tmp_path) -> None:
+    rec = DataRecorder(tmp_path / "veri.csv")
+    rec.add(_msg(1), 1.0)
+    rec._writer = _FailingWriter()
+    rec.abort()
+    assert rec.closed
+
+
 def test_settings_round_trip(tmp_path) -> None:
     path = tmp_path / "ayarlar.json"
     alarms = {"temp": Threshold(18.0, 30.5), "light": Threshold(None, 80.0), "dist": Threshold()}
