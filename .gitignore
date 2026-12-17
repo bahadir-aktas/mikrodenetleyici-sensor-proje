@@ -30,3 +30,6 @@ node_modules/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Ölçüm çıktıları (depoya girip girmeyeceğine Faz 8 rapor taslağında karar verilecek)
+olcumler/

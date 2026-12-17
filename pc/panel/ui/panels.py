@@ -435,6 +435,54 @@ class ErrorPanel(QFrame):
         return self._failsafe.text()
 
 
+MEASURE_ROWS = {
+    "rtt": "Gidiş-dönüş (ping)",
+    "command": "Komut onayı",
+    "screen": "Ekran",
+    "loop": "Olay döngüsü",
+}
+
+
+class MeasurePanel(QFrame):
+    """Canlı ölçümler ve "Ölç" / "CSV'ye kaydet" düğmeleri (OLC-01..04)."""
+
+    measure_requested = Signal()
+    save_requested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        layout = QGridLayout(self)
+        layout.addWidget(_title("Ölçümler"), 0, 0, 1, 2)
+        self._values: dict[str, QLabel] = {}
+        for row, (key, label) in enumerate(MEASURE_ROWS.items(), start=1):
+            value = QLabel("—")
+            value.setWordWrap(True)
+            layout.addWidget(QLabel(label), row, 0)
+            layout.addWidget(value, row, 1)
+            self._values[key] = value
+        self.measure_button = QPushButton("Ölç")
+        self.measure_button.setToolTip("1000 ping gönderip gidiş-dönüş süresini ölçer (≈5 sn)")
+        self.save_button = QPushButton("CSV'ye kaydet")
+        self.measure_button.clicked.connect(self.measure_requested)
+        self.save_button.clicked.connect(self.save_requested)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.measure_button)
+        buttons.addWidget(self.save_button)
+        layout.addLayout(buttons, len(MEASURE_ROWS) + 1, 0, 1, 2)
+        layout.setColumnStretch(1, 1)
+
+    def set_text(self, key: str, text: str) -> None:
+        self._values[key].setText(text)
+
+    def text(self, key: str) -> str:
+        return self._values[key].text()
+
+    def set_measuring(self, measuring: bool) -> None:
+        self.measure_button.setEnabled(not measuring)
+        self.measure_button.setText("Ölçülüyor…" if measuring else "Ölç")
+
+
 class EventLog(QFrame):
     """Zaman damgalı olay listesi: alarmlar, hatalar, bağlantı olayları (en yenisi altta)."""
 

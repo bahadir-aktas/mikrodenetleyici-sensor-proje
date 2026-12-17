@@ -401,3 +401,20 @@ def test_scenario_command_line_option() -> None:
     assert build_arg_parser().parse_args(["--senaryo", "bozuk"]).senaryo == "bozuk"
     with pytest.raises(SystemExit):
         build_arg_parser().parse_args(["--senaryo", "yok"])
+
+
+def test_set_temp_override_for_measurements() -> None:
+    """Ölçüm (Faz 5, 5-3b): set_temp değeri sonraki veriden itibaren sabitler, anı döndürür."""
+    device = FakeArduino(port=0, hello_delay_s=0.1, seed=1)
+    device.start()
+    try:
+        client = Client(device.port)
+        client.wait_hello()
+        t0 = time.perf_counter()
+        t_set = device.set_temp(77.5)
+        assert t0 <= t_set <= time.perf_counter()
+        temps = [client.next_data().temp for _ in range(4)]
+        assert temps[-2:] == [77.5, 77.5]
+        client.close()
+    finally:
+        device.stop()

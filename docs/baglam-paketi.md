@@ -81,6 +81,7 @@ pc/panel/state.py                         Son değerler, halka tamponlar, hata s
 pc/panel/alarms.py                        Eşik ve alarm mantığı
 pc/panel/commands.py                      Gönderilen komutların takibi: onay/ret eşleme, 500 ms zaman aşımı
 pc/panel/measure.py                       Gecikme, komut gecikmesi, FPS ölçümleri ve CSV
+pc/panel/blocking_reader.py               Bilerek yanlış okuyucu (okuma ana iş parçacığında); yalnız karşılaştırma deneyi için, program kullanmaz
 pc/panel/settings.py                      Ayar dosyası (JSON) okuma/yazma
 pc/panel/ui/main_window.py                Ana pencere
 pc/panel/ui/plots.py                      Canlı grafikler
@@ -97,6 +98,8 @@ sanal_arduino/tests/                      Sanal Arduino doğrulama testleri
 sanal_arduino/package.json                Node.js paketi (avr8js, sürüm sabit)
 tools/derle.py                            Arduino kodunu kartsız derler (arduino-cli), .hex dosyası build/ altına
 tools/qt_deneme.py, tools/tests/          Kurulum denemesi penceresi ve araç testleri
+tools/karsilastirma.py                    Bloke eden / etmeyen okuma deneyi: FPS ve olay döngüsü gecikmesi, CSV + grafik
+olcumler/                                 Ölçüm çıktıları (CSV, PNG); şimdilik depoya girmez
 pytest.ini, conftest.py                   Test ayarları (depo kökü; testler ekransız çalışır)
 docs/                                     protokol.md, baglam-paketi.md, ilk-adimlar.md, pin planı, rapor
 README.md                                 Deponun giriş sayfası
@@ -195,3 +198,4 @@ mesaj biçimini değiştirme.
 | 1 (klasörler 2) | 2026-12-17 | Bölüm 4'e `sahte_arduino/tests/` ve `pc/tests/sozlesme.py` (ortak sözleşme testi) eklendi. Mevcut dosya adları ve kurallar değişmedi |
 | 1 (adres) | 2026-12-17 | Bölüm 2 "Port açma": sahte Arduino örneği `socket://localhost:7777` yerine programın kullandığı `socket://127.0.0.1:7777`; sanal Arduino adresi `socket://127.0.0.1:7778` eklendi. Kurallar değişmedi |
 | 1 (klasörler 3) | 2026-12-17 | Bölüm 4'e `pc/panel/commands.py` (komut onay takibi) eklendi; `sahte_arduino/tests/` satırına Arduino davranış testleri notu. Mevcut dosya adları ve kurallar değişmedi |
+| 1 (klasörler 4) | 2026-12-17 | Bölüm 4'e `pc/panel/blocking_reader.py` (yalnız deney), `tools/karsilastirma.py` ve `olcumler/` eklendi. Mevcut dosya adları ve kurallar değişmedi |

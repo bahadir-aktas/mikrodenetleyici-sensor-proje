@@ -1,0 +1,242 @@
+"""Ölçüm araçları (G28–G31, G35; OLC-01..04, OLC-07, MIM-01).
+
+Saf kısım (Qt'siz): istatistik, histogram, zaman pencereli kayıt, FPS sayacı, CSV.
+Qt'li kısım: ping ile gidiş-dönüş ölçümü (PingMeter) ve olay döngüsü gecikmesi (LoopLagMeter).
+Bütün zamanlar time.perf_counter() saniyesi, bütün süreler milisaniye.
+"""
+from __future__ import annotations
+
+import csv
+import time
+from collections import deque
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
+
+WINDOW_S = 60.0                  # canlı dağılımlar için son 60 sn (OLC-03)
+LOOP_LAG_INTERVAL_MS = 10        # olay döngüsü gecikmesi ölçen zamanlayıcının aralığı
+PING_TIMEOUT_S = 1.0             # bu kadar sürede cevaplanmayan ping kayıp sayılır
+CSV_COMMENT = "# "
+
+
+# --- İstatistik ---------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Stats:
+    """Bir ölçüm dizisinin özeti (OLC-01: en küçük, ortalama, ortanca, %95, en büyük)."""
+
+    n: int
+    min: float
+    mean: float
+    median: float
+    p95: float
+    max: float
+
+
+def summarize(values: Iterable[float]) -> Stats | None:
+    """Boş dizide None. %95 doğrusal ara değerle (numpy varsayılanı)."""
+    arr = np.asarray(list(values), dtype=float)
+    if arr.size == 0:
+        return None
+    return Stats(int(arr.size), float(arr.min()), float(arr.mean()), float(np.median(arr)),
+                 float(np.percentile(arr, 95)), float(arr.max()))
+
+
+def histogram(values: Iterable[float], bins: int = 20) -> tuple[np.ndarray, np.ndarray]:
+    """(kutu sayıları, kutu sınırları). Boş dizide iki boş dizi."""
+    arr = np.asarray(list(values), dtype=float)
+    if arr.size == 0:
+        return np.array([], dtype=int), np.array([], dtype=float)
+    return np.histogram(arr, bins=bins)
+
+
+class SeriesLog:
+    """(zaman, değer) kaydı; window_s verilirse yalnız son window_s saniye tutulur."""
+
+    def __init__(self, window_s: float | None = WINDOW_S) -> None:
+        self.window_s = window_s
+        self._items: deque[tuple[float, float]] = deque()
+
+    def add(self, t: float, value: float) -> None:
+        self._items.append((t, value))
+        if self.window_s is not None:
+            limit = t - self.window_s
+            while self._items and self._items[0][0] < limit:
+                self._items.popleft()
+
+    def items(self) -> list[tuple[float, float]]:
+        return list(self._items)
+
+    def values(self) -> list[float]:
+        return [v for _, v in self._items]
+
+    def clear(self) -> None:
+        self._items.clear()
+
+
+class FrameMeter:
+    """Ekran turlarını sayar: FPS (son 1 sn'deki tur) ve turlar arası süre (OLC-03)."""
+
+    def __init__(self, window_s: float = WINDOW_S) -> None:
+        self.intervals = SeriesLog(window_s)          # ms
+        self._ticks: deque[float] = deque()
+        self._last: float | None = None
+
+    def tick(self, t: float) -> None:
+        if self._last is not None:
+            self.intervals.add(t, (t - self._last) * 1000.0)
+        self._last = t
+        self._ticks.append(t)
+        while self._ticks and self._ticks[0] <= t - 1.0:
+            self._ticks.popleft()
+
+    def fps(self, now: float) -> float:
+        """now'dan geriye 1 sn içindeki tur sayısı."""
+        return float(sum(1 for t in self._ticks if now - 1.0 < t <= now))
+
+
+# --- CSV (OLC-04) --------------------------------------------------------------------------------
+def write_csv(path: str | Path, series: dict[str, list[tuple[float, float]]],
+              conditions: dict[str, str]) -> None:
+    """Uzun biçim: `olcum,zaman_s,deger`; koşullar başta `# anahtar: değer` satırları."""
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        for key, value in conditions.items():
+            f.write(f"{CSV_COMMENT}{key}: {value}\n")
+        writer = csv.writer(f)
+        writer.writerow(["olcum", "zaman_s", "deger"])
+        for name, items in series.items():
+            for t, value in items:
+                writer.writerow([name, repr(float(t)), repr(float(value))])
+
+
+def read_csv(path: str | Path) -> tuple[dict[str, str], dict[str, list[tuple[float, float]]]]:
+    """write_csv'nin yazdığını geri okur: (koşullar, ölçüm adı → [(zaman, değer)])."""
+    conditions: dict[str, str] = {}
+    series: dict[str, list[tuple[float, float]]] = {}
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = []
+        for line in f:
+            if line.startswith(CSV_COMMENT):
+                key, _, value = line[len(CSV_COMMENT):].rstrip("\n").partition(": ")
+                conditions[key] = value
+            else:
+                rows.append(line)
+    reader = csv.reader(rows)
+    next(reader, None)                                 # başlık
+    for name, t, value in reader:
+        series.setdefault(name, []).append((float(t), float(value)))
+    return conditions, series
+
+
+# --- Qt'li ölçerler ------------------------------------------------------------------------------
+class PingMeter(QObject):
+    """Belirli aralıkla ping gönderir, cevapların gidiş-dönüş süresini toplar (OLC-01).
+
+    sender(): (ping numarası, gönderim anı) ya da gönderilemediyse None (SerialWorker.send_ping).
+    Cevaplar on_reply'a bağlanır; yalnız bu ölçerin gönderdiği numaralar sayılır (kalp atışı
+    pingleri karışmaz). Varış anı okuyucu iş parçacığında alınır: ana döngünün yükü ölçüme girmez.
+    """
+
+    finished = Signal()
+
+    def __init__(self, sender: Callable[[], tuple[int, float] | None], count: int = 1000,
+                 interval_ms: int = 5, timeout_s: float = PING_TIMEOUT_S) -> None:
+        super().__init__()
+        self._sender = sender
+        self.count = count
+        self.timeout_s = timeout_s
+        self.rtts_ms: list[float] = []
+        self.samples: list[tuple[float, float]] = []   # (gönderim anı, rtt ms)
+        self.lost = 0
+        self._sent = 0
+        self._outstanding: dict[int, float] = {}
+        self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.setInterval(interval_ms)
+        self._timer.timeout.connect(self._on_timer)
+
+    def start(self) -> None:
+        self._timer.start()
+
+    def stop(self) -> None:
+        self._timer.stop()
+
+    def running(self) -> bool:
+        return self._timer.isActive()
+
+    def done(self) -> bool:
+        return self._sent >= self.count and not self._outstanding
+
+    @Slot()
+    def _on_timer(self) -> None:
+        self._expire(time.perf_counter())
+        if self._sent < self.count:
+            self._send_next()
+        self._finish_if_done()
+
+    def _send_next(self) -> None:
+        result = self._sender()
+        if result is None:                             # bağlı değil: denemeyi say, kayıp yaz
+            self._sent += 1
+            self.lost += 1
+            return
+        ping_id, t_sent = result
+        self._outstanding[ping_id] = t_sent
+        self._sent += 1
+
+    def _expire(self, now: float) -> None:
+        for ping_id, t_sent in list(self._outstanding.items()):
+            if now - t_sent > self.timeout_s:
+                del self._outstanding[ping_id]
+                self.lost += 1
+
+    @Slot(object, float)
+    def on_reply(self, reply, t_arrival: float) -> None:
+        t_sent = self._outstanding.pop(reply.ping_id, None)
+        if t_sent is None:
+            return                                     # kalp atışı ya da geç kalmış cevap
+        rtt = (t_arrival - t_sent) * 1000.0
+        self.rtts_ms.append(rtt)
+        self.samples.append((t_sent, rtt))
+        self._finish_if_done()
+
+    def _finish_if_done(self) -> None:
+        if self.done() and self._timer.isActive():
+            self._timer.stop()
+            self.finished.emit()
+
+
+class LoopLagMeter(QObject):
+    """Olay döngüsü gecikmesi (MIM-01, OLC-07): 10 ms'lik zamanlayıcı ne kadar geç çalışıyor.
+
+    Her tetiklemede gecikme = (iki tetikleme arası süre) − 10 ms (eksiye düşerse 0).
+    Ana döngü bir işle meşgulse (ör. bloke eden okuma) tetikleme gecikir ve değer büyür.
+    """
+
+    def __init__(self, interval_ms: int = LOOP_LAG_INTERVAL_MS, window_s: float = WINDOW_S,
+                 parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.interval_ms = interval_ms
+        self.log = SeriesLog(window_s)                 # ms
+        self._last: float | None = None
+        self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.setInterval(interval_ms)
+        self._timer.timeout.connect(self._on_timer)
+
+    def start(self) -> None:
+        self._last = None
+        self._timer.start()
+
+    def stop(self) -> None:
+        self._timer.stop()
+
+    @Slot()
+    def _on_timer(self) -> None:
+        now = time.perf_counter()
+        if self._last is not None:
+            lag = (now - self._last) * 1000.0 - self.interval_ms
+            self.log.add(now, max(0.0, lag))
+        self._last = now

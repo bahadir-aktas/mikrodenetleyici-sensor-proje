@@ -8,13 +8,16 @@ ekran 33 ms'lik zamanlayıcıyla (≈30 Hz) toplu güncellenir, mesaj başına �
 from __future__ import annotations
 
 import time
+from datetime import datetime
 
-from PySide6.QtCore import QThread, QTimer, Slot
+from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
 from panel.alarms import SENSORS, AlarmState, Threshold, evaluate
+from panel.blocking_reader import BlockingWorker
 from panel.commands import CommandResult, CommandTracker
+from panel.measure import FrameMeter, LoopLagMeter, PingMeter, SeriesLog, summarize, write_csv
 from panel.protocol import AckMsg, DataMsg, EventMsg, HelloMsg
 from panel.reader import CLOSED, CONNECTED, CONNECTING, LOST, SerialWorker, start_worker, stop_worker
 from panel.state import WINDOW_S, PanelState
@@ -25,6 +28,7 @@ from panel.ui.panels import (
     ConnectionPanel,
     ErrorPanel,
     EventLog,
+    MeasurePanel,
     SensorGauge,
     ThresholdPanel,
 )
@@ -55,17 +59,51 @@ STATUS_STYLE = "QLabel {{ background: {color}; color: white; padding: 2px 10px; 
 GAUGE_DECIMALS = {"temp": 1, "light": 0, "dist": 1}
 ALARM_TEXT = {AlarmState.HIGH: "ÜST EŞİK AŞILDI", AlarmState.LOW: "ALT EŞİĞİN ALTINDA"}
 ALARM_LOG = {AlarmState.HIGH: "üst eşiği aştı", AlarmState.LOW: "alt eşiğin altına indi"}
+READER_THREAD, READER_BLOCKING = "thread", "bloke"
+PING_COUNT = 1000                  # "Ölç" düğmesinin gönderdiği ping sayısı (OLC-01)
+MEASURE_TEXT_S = 0.5                # ölçüm paneli yazılarının yenilenme aralığı
+NOT_CONNECTED_MEASURE = "Bağlı değil: ölçüm yapılamadı"
+SIMULATED_PREFIXES = ("socket://", "rfc2217://")    # sahte / sanal Arduino / Wokwi
+NOTE_SIMULATED = "gerçek kart değil (sahte/sanal Arduino): sayılar geçici, gerçek kart ölçümü Faz 9'da"
+NOTE_REAL = "gerçek kart"
+
+
+def _stats_text(values_ms) -> str:
+    """Panel için kısa özet: ortanca, %95, en çok, örnek sayısı."""
+    s = summarize(values_ms)
+    if s is None:
+        return "—"
+    return f"ortanca {s.median:.1f} ms · %95 {s.p95:.1f} ms · en çok {s.max:.1f} ms (n={s.n})"
 
 
 class MainWindow(QMainWindow):
-    """Programın ana penceresi. Okuyucu işçiyi başlatır, durdurur ve gösterir."""
+    """Programın ana penceresi. Okuyucu işçiyi başlatır, durdurur ve gösterir.
 
-    def __init__(self, state: PanelState | None = None) -> None:
+    reader_options: SerialWorker'a geçen ek ayarlar (ör. test modu slow_reader_ms).
+    reader_mode: "thread" (program böyle çalışır) ya da "bloke" (bilerek yanlış: okuma ana
+    iş parçacığında; yalnız OLC-07 karşılaştırma deneyi için).
+    """
+
+    redrawn = Signal(float)          # her ekran turunun sonunda (tur anı, perf_counter)
+
+    def __init__(self, state: PanelState | None = None, reader_options: dict | None = None,
+                 reader_mode: str = READER_THREAD) -> None:
+        if reader_mode not in (READER_THREAD, READER_BLOCKING):
+            raise ValueError(f"Bilinmeyen okuma modu: {reader_mode!r}")
         super().__init__()
+        self.reader_mode = reader_mode
         self.setWindowTitle(WINDOW_TITLE)
         self.resize(*WINDOW_SIZE)
         self.state = state if state is not None else PanelState()
+        self.reader_options = dict(reader_options or {})
         self.tracker = CommandTracker()
+        self.command_latency = SeriesLog(window_s=None)   # gönderim → onay, ms (OLC-02)
+        self.frames = FrameMeter()                         # FPS, turlar arası süre (OLC-03)
+        self.loop_lag = LoopLagMeter(parent=self)          # olay döngüsü gecikmesi (MIM-01)
+        self.ping_meter: PingMeter | None = None           # son "Ölç" (OLC-01)
+        self.ping_count = PING_COUNT
+        self._url = ""
+        self._measure_text_at = float("-inf")
         self._worker: SerialWorker | None = None
         self._thread: QThread | None = None
         self._retired: list[tuple[SerialWorker, QThread]] = []   # durması beklenen eski işçiler
@@ -84,6 +122,7 @@ class MainWindow(QMainWindow):
         self.commands = CommandPanel()
         self.errors = ErrorPanel()
         self.event_log = EventLog()
+        self.measure_panel = MeasurePanel()
         self._build_layout()
 
         self._status_label = QLabel()
@@ -97,10 +136,15 @@ class MainWindow(QMainWindow):
         self.connection.disconnect_requested.connect(self.disconnect)
         self.thresholds.changed.connect(self._on_thresholds)
         self.commands.command_requested.connect(self._on_command_requested)
+        self.measure_panel.measure_requested.connect(self.start_ping_measurement)
+        self.measure_panel.save_requested.connect(self._ask_save_measurements)
         self.timer = QTimer(self)
         self.timer.setInterval(REDRAW_MS)
+        # Kaba zamanlayıcı Windows'ta 15,6 ms adıma yuvarlar: 33 ms → ≈47 ms (≈21 FPS, hedef ≥ 25)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.refresh)
         self.timer.start()
+        self.loop_lag.start()
         self._show_status(CLOSED)
 
     def _build_layout(self) -> None:
@@ -113,7 +157,7 @@ class MainWindow(QMainWindow):
         left_box.setLayout(left)
         left_box.setFixedWidth(LEFT_COLUMN_WIDTH)
         right = QVBoxLayout()
-        for panel in (self.thresholds, self.commands, self.errors):
+        for panel in (self.thresholds, self.commands, self.errors, self.measure_panel):
             right.addWidget(panel)
         right.addWidget(self.event_log, 1)
         right_box = QWidget()
@@ -136,7 +180,8 @@ class MainWindow(QMainWindow):
         """Varsa eski bağlantıyı kapatır, yeni okuyucu işçiyi başlatır."""
         self.disconnect()
         self._error_label.clear()
-        worker = SerialWorker(url)
+        blocking = self.reader_mode == READER_BLOCKING
+        worker = (BlockingWorker if blocking else SerialWorker)(url, **self.reader_options)
         worker.status.connect(self.on_status)
         worker.hello.connect(self.on_hello)
         worker.data.connect(self.on_data)
@@ -145,9 +190,13 @@ class MainWindow(QMainWindow):
         worker.error.connect(self.on_error)
         worker.counters.connect(self.on_counters)
         self._worker = worker
-        self._thread = start_worker(worker)
+        self._url = url
         self.connection.set_port(url)
         self.connection.set_connected(True)
+        if blocking:
+            worker.start()                    # bilerek ana iş parçacığında (yalnız OLC-07 deneyi)
+        else:
+            self._thread = start_worker(worker)
 
     @Slot()
     def disconnect(self) -> None:
@@ -156,6 +205,11 @@ class MainWindow(QMainWindow):
         İşçi port açmaya çalışıyorsa bitmesi ≈2 sn sürebilir; o zamana kadar iş parçacığı
         _retired listesinde tutulur, geç gelen sinyalleri yok sayılır.
         """
+        if isinstance(self._worker, BlockingWorker):   # bloke eden mod: iş parçacığı yok, hemen durur
+            worker, self._worker = self._worker, None
+            worker.stop()
+            self._show_status(CLOSED)
+            return
         if self._worker is None or self._thread is None:
             return
         worker, thread = self._worker, self._thread
@@ -179,6 +233,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         """Pencere kapanırken bütün okuyucuların bitmesi beklenir (asılı iş parçacığı kalmasın)."""
         self.timer.stop()
+        self.loop_lag.stop()
         self.disconnect()
         for worker, thread in self._retired:
             stop_worker(worker, thread)
@@ -255,8 +310,11 @@ class MainWindow(QMainWindow):
     def on_ack(self, msg: AckMsg) -> None:
         if not self._from_current_worker():
             return
-        result = self.tracker.on_ack(msg, time.perf_counter())
+        t = time.perf_counter()
+        result = self.tracker.on_ack(msg, t)
         if result is not None:
+            if result.latency_s is not None:
+                self.command_latency.add(t, result.latency_s * 1000.0)
             self._show_command_result(result)
 
     @Slot(object)
@@ -300,6 +358,79 @@ class MainWindow(QMainWindow):
         for result in self.tracker.expire(now):
             self._show_command_result(result)
         self.errors.set_counters(self.state.counters, self.tracker.unacked)
+        self.frames.tick(now)
+        if now - self._measure_text_at >= MEASURE_TEXT_S:
+            self._measure_text_at = now
+            self._refresh_measure_texts(now)
+        self.redrawn.emit(now)
+
+    # --- Ölçümler (OLC-01..04) ------------------------------------------------------------------
+    @Slot()
+    def start_ping_measurement(self) -> None:
+        """ping_count kadar ping gönderip gidiş-dönüş süresini ölçer; bitince panele yazar."""
+        worker = self._worker
+        if worker is None or self._status != CONNECTED:
+            self.measure_panel.set_text("rtt", NOT_CONNECTED_MEASURE)
+            return
+        meter = PingMeter(worker.send_ping, count=self.ping_count)
+        worker.ping_reply.connect(meter.on_reply)
+        meter.finished.connect(self._on_ping_finished)
+        self.ping_meter = meter
+        self.measure_panel.set_measuring(True)
+        self.measure_panel.set_text("rtt", "ölçülüyor…")
+        meter.start()
+
+    @Slot()
+    def _on_ping_finished(self) -> None:
+        meter = self.ping_meter
+        self.measure_panel.set_measuring(False)
+        if meter is None:
+            return
+        text = _stats_text(meter.rtts_ms)
+        if meter.lost:
+            text += f" · kayıp {meter.lost}"
+        self.measure_panel.set_text("rtt", text)
+
+    def _refresh_measure_texts(self, now: float) -> None:
+        intervals = summarize(self.frames.intervals.values())
+        screen = f"{self.frames.fps(now):.0f} FPS"
+        if intervals is not None:
+            screen += f" · tur arası ortanca {intervals.median:.0f} ms, %95 {intervals.p95:.0f} ms"
+        self.measure_panel.set_text("screen", screen)
+        lag = summarize(self.loop_lag.log.values())
+        if lag is not None:
+            self.measure_panel.set_text(
+                "loop", f"gecikme ortanca {lag.median:.1f} ms · en çok {lag.max:.1f} ms (son 60 sn)")
+        self.measure_panel.set_text("command", _stats_text(self.command_latency.values()))
+
+    def save_measurements(self, path, extra: dict[str, str] | None = None,
+                          extra_series: dict[str, list[tuple[float, float]]] | None = None) -> None:
+        """Ölçüm dizilerini ve koşulları CSV'ye yazar (OLC-04)."""
+        simulated = self._url.startswith(SIMULATED_PREFIXES)
+        conditions = {
+            "tarih": datetime.now().isoformat(timespec="seconds"),
+            "port": self._url,
+            "okuyucu": self.reader_mode,
+            "slow_reader_ms": str(self.reader_options.get("slow_reader_ms", 0)),
+            "not": NOTE_SIMULATED if simulated else NOTE_REAL,
+            **(extra or {}),
+        }
+        series = {
+            "rtt_ms": self.ping_meter.samples if self.ping_meter is not None else [],
+            "komut_ms": self.command_latency.items(),
+            "cizim_arasi_ms": self.frames.intervals.items(),
+            "olay_dongusu_ms": self.loop_lag.log.items(),
+        }
+        series.update(extra_series or {})
+        write_csv(path, series, conditions)
+
+    @Slot()
+    def _ask_save_measurements(self) -> None:
+        name = f"olcum-{datetime.now():%Y%m%d-%H%M%S}.csv"
+        path, _ = QFileDialog.getSaveFileName(self, "Ölçümleri kaydet", name, "CSV (*.csv)")
+        if path:
+            self.save_measurements(path)
+            self.event_log.add(f"Ölçümler kaydedildi: {path}")
 
     def _refresh_sensors(self, last: DataMsg, stale: bool, now: float) -> None:
         errors = {"temp": last.temp_error, "light": last.light_error, "dist": last.dist_error}

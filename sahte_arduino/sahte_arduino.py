@@ -182,6 +182,7 @@ class FakeArduino:
         self._outbox: queue.Queue[tuple[float, bytes]] = queue.Queue()  # (teslim anı, bayt)
         self._last_due = 0.0                # son satırın teslim anı (sıra bozulmasın)
         self._boot = 0.0                    # sanal kartın açıldığı an (millis için)
+        self._temp_override: float | None = None   # ölçüm için sabitlenen sıcaklık (set_temp)
 
     # --- Yaşam döngüsü ------------------------------------------------------------
     def start(self) -> None:
@@ -310,12 +311,22 @@ class FakeArduino:
             temp += self._rng.uniform(-TEMP_WAVE[3], TEMP_WAVE[3])
         else:
             temp = self._wave(TEMP_WAVE, t)
+        if self._temp_override is not None:
+            temp = self._temp_override
         dist: float | None = round(self._wave(DIST_WAVE, t), 1)
         if self.scenario == "sensor_hatasi":
             cycle = self.fault_after_s + self.fault_len_s
             if t % cycle >= self.fault_after_s:
                 dist = None                              # yankı gelmedi
         return round(temp, 1), round(self._wave(LIGHT_WAVE, t)), dist
+
+    def set_temp(self, value: float) -> float:
+        """Sıcaklığı sonraki veriden itibaren sabitler; değişim anını döndürür (perf_counter).
+
+        Yalnız aynı işlemde çalışan ölçümler için (Faz 5: değişiklik ekrana kaç ms'de yansır).
+        """
+        self._temp_override = value
+        return time.perf_counter()
 
     # --- Gelen satırlar -----------------------------------------------------------
     def _read_loop(self, conn: socket.socket, closed: threading.Event, ready: threading.Event) -> None:
