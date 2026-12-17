@@ -260,9 +260,7 @@ class FakeArduino:
             now = time.perf_counter()
             if self.scenario == "kopma" and now - hello_at >= self.cut_after_s:
                 return                                   # oturum kapanır: bağlantı kesilir
-            events, data, period = self._tick(seq, now)
-            for event in events:
-                self._send(encode(event))
+            data, period = self._tick(seq, now)            # olayları kendisi gönderir
             line = encode(data)
             sent += 1
             if self.scenario == "bozuk" and sent % self.corrupt_every == 0:
@@ -271,8 +269,12 @@ class FakeArduino:
             seq = (seq + 1) % SEQ_MODULO
             next_at += period
 
-    def _tick(self, seq: int, now: float) -> tuple[list[EventMsg], DataMsg, float]:
-        """Bir ölçüm turu: sensörler, hata olayları, güvenli durum, otomatik kural."""
+    def _tick(self, seq: int, now: float) -> tuple[DataMsg, float]:
+        """Bir ölçüm turu: sensörler, hata olayları, güvenli durum, otomatik kural.
+
+        Olaylar kart kilidi tutulurken kuyruğa konur: gelen satırı işleyen iş parçacığının
+        $E,21'iyle yarışsa da $E,20/21 bilgisayara durum değişimleriyle aynı sırada ulaşır.
+        """
         temp, light, dist = self._measure(now - self._boot)
         mask = (ERR_TEMP if temp is None else 0) | (ERR_LIGHT if light is None else 0) \
             | (ERR_DIST if dist is None else 0)
@@ -296,7 +298,9 @@ class FakeArduino:
             data = DataMsg(seq=seq, millis=self._millis(), temp=temp, light=light, dist=dist,
                            led=b.led, fan=b.fan, mode=b.mode, err_mask=mask)
             period = 1.0 / b.rate_hz
-        return events, data, period
+            for event in events:
+                self._send(encode(event))
+        return data, period
 
     def _measure(self, t: float) -> tuple[float | None, int | None, float | None]:
         """Senaryoya göre sensör değerleri; ölçülemeyen None."""
@@ -359,10 +363,9 @@ class FakeArduino:
         self.good_lines += 1
         with self._board_lock:
             self._board.last_rx = time.perf_counter()
-            leaving_failsafe = self._board.failsafe
-            self._board.failsafe = False             # LED/fan kapalı kalır (protokol 5.1)
-        if leaving_failsafe:
-            self._send(encode(_event(EVENT_FAILSAFE_OFF)))
+            if self._board.failsafe:
+                self._board.failsafe = False         # LED/fan kapalı kalır (protokol 5.1)
+                self._send(encode(_event(EVENT_FAILSAFE_OFF)))   # kilit içinde: sıra korunur
         if isinstance(msg, CommandMsg):
             self.commands_received += 1
             self._ack(msg.cmd_id, self._apply(msg))

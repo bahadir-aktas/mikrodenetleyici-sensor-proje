@@ -72,6 +72,7 @@ class MainWindow(QMainWindow):
         self._status = CLOSED
         self._status_color = "gray"
         self._alarms: dict[str, AlarmState] = {name: AlarmState.NO_DATA for name in SENSORS}
+        self._known: dict[str, AlarmState] = {name: AlarmState.NORMAL for name in SENSORS}  # son bilinen
         self._alarm_since: dict[str, float | None] = {name: None for name in SENSORS}
 
         self.connection = ConnectionPanel()
@@ -320,8 +321,16 @@ class MainWindow(QMainWindow):
                 gauge.set_alarm(None)
 
     def _log_alarm_change(self, name: str, alarm: AlarmState, value, now: float) -> None:
-        previous = self._alarms[name]
+        """Alarm geçişlerini olay listesine yazar.
+
+        "Veri yok" geçmişi değiştirmez: geçişler bilinen son değere (NORMAL/LOW/HIGH) göre
+        izlenir. HIGH → veri yok → HIGH aynı alarmdır; HIGH → veri yok → NORMAL alarmı bitirir.
+        """
         self._alarms[name] = alarm
+        if alarm is AlarmState.NO_DATA:
+            return
+        previous = self._known[name]
+        self._known[name] = alarm
         if alarm == previous:
             return
         info = SENSORS[name]
@@ -329,7 +338,7 @@ class MainWindow(QMainWindow):
             self._alarm_since[name] = now
             self.event_log.add(f"ALARM: {info.label} {ALARM_LOG[alarm]}: "
                                f"{value:.{GAUGE_DECIMALS[name]}f} {info.unit}")
-        elif previous.is_alarm and alarm is AlarmState.NORMAL:
+        elif previous.is_alarm:
             self._alarm_since[name] = None
             self.event_log.add(f"{info.label} normale döndü")
 

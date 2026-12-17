@@ -83,6 +83,35 @@ def test_alarm_cleared_and_logged_once(win: MainWindow) -> None:
     assert sum("Sıcaklık normale döndü" in e for e in entries) == 1
 
 
+def _alarm_window(win: MainWindow) -> None:
+    win.thresholds.set_texts("temp", "", "30")
+    win.thresholds.apply_button.click()
+    win.on_data(_data(1, temp=35.0), 10.0)
+    win.refresh(now=10.0)
+
+
+def test_alarm_ends_after_gap_when_value_returns_normal(win: MainWindow) -> None:
+    """HIGH → veri yok (2 sn kesinti) → NORMAL: "normale döndü" yazılır, başlangıç anı silinir."""
+    _alarm_window(win)
+    win.refresh(now=12.5)                         # 2 sn'den uzun veri yok
+    assert win.alarm_state("temp") is AlarmState.NO_DATA
+    win.on_data(_data(2, temp=25.0), 13.0)
+    win.refresh(now=13.0)
+    assert sum("Sıcaklık normale döndü" in e for e in win.event_log.entries()) == 1
+    assert win.alarm_started_at("temp") is None
+
+
+def test_alarm_continuing_after_gap_not_logged_again(win: MainWindow) -> None:
+    """HIGH → veri yok → HIGH: aynı alarm; ikinci "ALARM" satırı yok, başlangıç anı korunur."""
+    _alarm_window(win)
+    started = win.alarm_started_at("temp")
+    win.refresh(now=12.5)
+    win.on_data(_data(2, temp=36.0), 13.0)
+    win.refresh(now=13.0)
+    assert sum("üst eşiği aştı" in e for e in win.event_log.entries()) == 1
+    assert win.alarm_started_at("temp") == started
+
+
 def test_low_alarm(win: MainWindow) -> None:
     win.thresholds.set_texts("light", "20", "")
     win.thresholds.apply_button.click()

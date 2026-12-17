@@ -250,6 +250,32 @@ def test_regular_pings_prevent_failsafe(connect) -> None:
             assert not isinstance(msg, EventMsg), msg
 
 
+def test_failsafe_events_queued_under_board_lock(monkeypatch) -> None:
+    """$E,20 / $E,21 durum değişimiyle aynı kilit içinde kuyruğa girer: iki iş parçacığı
+    (veri turu ve gelen satır) yarışsa da olaylar bilgisayara durum sırasıyla ulaşır."""
+    device = FakeArduino(port=0, hello_delay_s=0.1, seed=1)
+    locked_when_sent: list[bool] = []
+    real_send = device._send
+
+    def spy(line: str) -> None:
+        if line.startswith(("$E,20", "$E,21")):
+            locked_when_sent.append(device._board_lock.locked())
+        real_send(line)
+
+    monkeypatch.setattr(device, "_send", spy)
+    device.start()
+    try:
+        client = Client(device.port)
+        client.wait_hello()
+        client.wait_event(20, max_lines=200)
+        client.send(build_ping(1))
+        client.wait_event(21)
+        client.close()
+    finally:
+        device.stop()
+    assert locked_when_sent == [True, True]
+
+
 def test_new_connection_resets_state(arduino: int) -> None:
     """Bağlantı yenilenince kart yeniden başlar: ayarlar başlangıç değerine döner."""
     first = Client(arduino)
