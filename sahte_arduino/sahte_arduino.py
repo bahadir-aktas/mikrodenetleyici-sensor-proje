@@ -372,6 +372,8 @@ class FakeArduino:
                 self._ack(_readable_cmd_id(text), reason)
             return
         self.good_lines += 1
+        if not isinstance(msg, (CommandMsg, PingRequest)):
+            return       # bilgisayardan $H, $D, iki değerli $P beklenmez: işlenmez, "canlı" sayılmaz (gerçek kod gibi)
         with self._board_lock:
             self._board.last_rx = time.perf_counter()
             if self._board.failsafe:
@@ -438,7 +440,7 @@ class FakeArduino:
         if kind == "T":
             if not (_FLOAT_RE.fullmatch(on_text) and _FLOAT_RE.fullmatch(off_text)):
                 return REASON_BAD_VALUE
-            on, off = float(on_text), float(off_text)
+            on, off = _thousandths(on_text), _thousandths(off_text)
             if not (THR_TEMP_MIN <= off < on <= THR_TEMP_MAX):
                 return REASON_OUT_OF_RANGE
             with self._board_lock:
@@ -508,6 +510,13 @@ class FakeArduino:
 
 def _event(code: int) -> EventMsg:
     return EventMsg(code, EVENT_NAMES[code])
+
+
+def _thousandths(text: str) -> float:
+    """'30.0001' → 30.0: binde bire kadar okunur, sonrası atılır (Arduino kodundaki parseMilli ile
+    aynı; '30.0001' ile '30.0' eşit sayılır). Biçim _FLOAT_RE ile önceden denetlenmiş olmalı."""
+    whole, _, fraction = text.partition(".")
+    return (int(whole) * 1000 + int(fraction[:3].ljust(3, "0"))) / 1000
 
 
 def _readable_cmd_id(text: str) -> int:

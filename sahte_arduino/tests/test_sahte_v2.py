@@ -22,6 +22,7 @@ from panel.protocol import (
     PingReply,
     ProtocolError,
     build_command,
+    build_line,
     build_ping,
     checksum,
     parse_line,
@@ -310,6 +311,28 @@ def test_garbage_before_dollar_not_counted_in_length(connect) -> None:
     line = "x" * 40 + f"${body}*{checksum(body)}"
     assert len(line) > 48
     assert client.raw_command_ack(line) == AckMsg(9, True)
+
+
+def test_thr_temperature_uses_three_decimals(connect) -> None:
+    """Faz 7 incelemesi farkı (a): sıcaklık kuralı binde bir hassasiyetle okunur, sonrası atılır;
+    "30.0001" ile "30.0" eşit sayılır → açma > kapama değil → ret 5 (iki kaynakta aynı)."""
+    client = connect()
+    assert client.command("THR", "T", "30.0001", "30.0") == AckMsg(1, False, 5)
+    assert client.command("THR", "T", "30.001", "30.0").ok
+
+
+def test_only_commands_and_pings_keep_board_alive(connect) -> None:
+    """Faz 7 incelemesi farkı (b): güvenli durum süresini yalnız komut ve ping yeniler. Bilgisayardan
+    gelen biçimce geçerli `$H`, `$D` ve iki değerli `$P` (cevap biçimi) yenilemez."""
+    client = connect()
+    t0 = time.perf_counter()
+    while time.perf_counter() - t0 < 2.0:          # 2 sn sessiz bekle
+        client.read_msg()
+    client.send(build_line("H", 1, "0.1.0"))
+    client.send(build_line("D", 1, 50, 24.0, 60, 85.0, 0, 0, "M", 0))
+    client.send(build_line("P", 5, 1000))
+    client.wait_event(20, max_lines=200)
+    assert time.perf_counter() - t0 < 3.6         # 3 sn bağlanıştan sayıldı (sayılsaydı ≈5 sn)
 
 
 def test_failsafe_events_queued_under_board_lock(monkeypatch) -> None:
