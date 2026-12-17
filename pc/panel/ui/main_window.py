@@ -1,5 +1,5 @@
 """Ana pencere: bağlantı, göstergeler, eyleyiciler, grafikler, eşik/komut/hata panelleri
-(G15, G22, G23, G24, G25, G26).
+(G15, G22, G23, G24, G25, G26; G38 otomatik kural, G39 alarm histerezisi).
 
 Okuyucu işçinin sinyalleri yalnız veri deposuna (PanelState) ve komut takipçisine yazar;
 ekran 33 ms'lik zamanlayıcıyla (≈30 Hz) toplu güncellenir, mesaj başına çizim yapılmaz
@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
-from panel.alarms import SENSORS, AlarmState, Threshold, evaluate
+from panel.alarms import SENSORS, AlarmState, AlarmTracker, Threshold
 from panel.blocking_reader import BlockingWorker
 from panel.commands import CommandResult, CommandTracker
 from panel.measure import PING_METHOD, FrameMeter, LoopLagMeter, PingMeter, SeriesLog, summarize, write_csv
@@ -24,6 +24,7 @@ from panel.state import WINDOW_S, PanelState
 from panel.ui.panels import (
     EVENT_TEXTS,
     ActuatorPanel,
+    AutoRulePanel,
     CommandPanel,
     ConnectionPanel,
     ErrorPanel,
@@ -110,6 +111,7 @@ class MainWindow(QMainWindow):
         self._retired: list[tuple[SerialWorker, QThread]] = []   # durması beklenen eski işçiler
         self._status = CLOSED
         self._status_color = "gray"
+        self.alarm_tracker = AlarmTracker()                # histerezis + 0,5 sn (ESK-04)
         self._alarms: dict[str, AlarmState] = {name: AlarmState.NO_DATA for name in SENSORS}
         self._known: dict[str, AlarmState] = {name: AlarmState.NORMAL for name in SENSORS}  # son bilinen
         self._alarm_since: dict[str, float | None] = {name: None for name in SENSORS}
@@ -121,6 +123,7 @@ class MainWindow(QMainWindow):
         self.plots = SensorPlots()
         self.thresholds = ThresholdPanel()
         self.commands = CommandPanel()
+        self.auto_rules = AutoRulePanel()
         self.errors = ErrorPanel()
         self.event_log = EventLog()
         self.measure_panel = MeasurePanel()
@@ -137,6 +140,7 @@ class MainWindow(QMainWindow):
         self.connection.disconnect_requested.connect(self.disconnect)
         self.thresholds.changed.connect(self._on_thresholds)
         self.commands.command_requested.connect(self._on_command_requested)
+        self.auto_rules.changed.connect(self._on_auto_rules)
         self.measure_panel.measure_requested.connect(self.start_ping_measurement)
         self.measure_panel.save_requested.connect(self._ask_save_measurements)
         self.timer = QTimer(self)
@@ -153,6 +157,7 @@ class MainWindow(QMainWindow):
         for gauge in self.gauges.values():
             left.addWidget(gauge)
         left.addWidget(self.actuators)
+        left.addWidget(self.auto_rules)       # sağ sütun dolu; eyleyicilerin kuralı yanlarında
         left.addStretch(1)
         left_box = QWidget()
         left_box.setLayout(left)
@@ -261,6 +266,18 @@ class MainWindow(QMainWindow):
         self.commands.show_result(f"{text} gönderildi, onay bekleniyor…", None)
         return cmd_id
 
+    def send_rules(self, rules: dict[str, tuple] | None = None) -> None:
+        """Otomatik kural değerlerini (THR; verilmezse hepsini) Arduino'ya gönderir.
+        Ekran alarm eşikleri gönderilmez (B5)."""
+        for kind, (on, off) in (rules if rules is not None else self.auto_rules.values()).items():
+            self.send_command("THR", kind, on, off)
+
+    @Slot(object)
+    def _on_auto_rules(self, applied: dict) -> None:
+        """Bağlıysa uygulanan kurallar hemen gider; değilse saklanır, bağlanınca hepsi gider."""
+        if self._status == CONNECTED:
+            self.send_rules(applied)
+
     def _show_command_result(self, result: CommandResult) -> None:
         self.commands.show_result(result.message, result.ok)
         if not result.ok:
@@ -286,7 +303,10 @@ class MainWindow(QMainWindow):
         """Durum çubuğunu, düğmeleri ve olay listesini günceller."""
         if state != self._status and state in STATUS_LOG:
             self.event_log.add(STATUS_LOG[state])
+        newly_connected = state == CONNECTED and self._status != CONNECTED
         self._status = state
+        if newly_connected:
+            self.send_rules()                           # kart açılışta varsayılan kurala döner
         text, color = STATUS_VIEW.get(state, (state, "gray"))
         self._status_color = color
         self._status_label.setText(text)
@@ -303,6 +323,8 @@ class MainWindow(QMainWindow):
             self.state.mark_gap(time.perf_counter())   # kart yeniden başladı
             self.errors.set_failsafe(False)            # yeni açılan kart güvenli durumda değil
             self._info_label.setText(f"Arduino yazılımı {msg.fw} · protokol {msg.proto}")
+            if self._status == CONNECTED:              # bağlıyken yeniden başladı: kurallar sıfırlandı
+                self.send_rules()                      # (bağlanırken gelen "hazırım"da CONNECTED'da gider)
 
     @Slot(object, float)
     def on_data(self, msg: DataMsg, t_arrival: float) -> None:
@@ -359,6 +381,7 @@ class MainWindow(QMainWindow):
             stale = self.state.last_arrival is None or now - self.state.last_arrival > STALE_S
             self._refresh_sensors(last, stale, now)
             self.actuators.set_state(last.led, last.fan, last.mode)
+            self.commands.set_mode(last.mode)
             busy = {p.name for p in self.tracker.pending()}
             self.commands.sync_actual(last.led, last.fan, busy, now)
         for result in self.tracker.expire(now):
@@ -462,7 +485,7 @@ class MainWindow(QMainWindow):
             else:
                 self.errors.set_sensor(name, "HATA: ölçülemiyor" if errors[name] else "sağlam", errors[name])
             threshold = thresholds[name]
-            alarm = evaluate(None if stale else value, threshold)
+            alarm = self.alarm_tracker.update(name, None if stale else value, threshold, now)
             self._log_alarm_change(name, alarm, value, now)
             if alarm.is_alarm:
                 limit = threshold.high if alarm is AlarmState.HIGH else threshold.low

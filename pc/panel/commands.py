@@ -6,6 +6,7 @@ Onay gecikmesi (latency_s) Faz 5'te komut gecikmesi ölçümünde (OLC-02) kulla
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from panel.protocol import (
@@ -103,3 +104,60 @@ class CommandTracker:
     def clear(self) -> None:
         """Bağlantı kesildi: bekleyenler silinir, onaysız sayılmaz (kopma ayrı sayılır)."""
         self._pending.clear()
+
+
+# --- Otomatik kural değerleri (G38 / KMT-04, ESK-05) -----------------------------------------
+# THR,T,açma,kapama: fan kuralı (sıcaklık; açma > kapama, 1 ondalık)
+# THR,L,açma,kapama: LED kuralı (ışık; açma < kapama, tam sayı) — protokol 5.2
+RULE_DEFAULTS: dict[str, tuple[float, float] | tuple[int, int]] = {
+    "T": (30.0, 28.0),                 # protokol bölüm 7: Arduino açılınca bu değerler
+    "L": (20, 30),
+}
+RULE_TEMP_MIN, RULE_TEMP_MAX = 2.0, 110.0    # LM35 + 100 kΩ ölçüm aralığı (protokol $D)
+RULE_LIGHT_MAX = 100
+
+
+def _rule_number(label: str, text: str, integer: bool, errors: list[str]) -> float | int | None:
+    text = text.strip().replace(",", ".")
+    if not text:
+        errors.append(f"{label} boş bırakılamaz")
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        errors.append(f"{label} sayı olmalı: {text!r}")
+        return None
+    if not math.isfinite(value):
+        errors.append(f"{label} sayı olmalı: {text!r}")
+        return None
+    if integer:
+        if value != int(value):
+            errors.append(f"{label} tam sayı olmalı: {text!r}")
+            return None
+        return int(value)
+    return round(value, 1)
+
+
+def parse_rule(kind: str, on_text: str, off_text: str) -> tuple[tuple | None, list[str]]:
+    """Otomatik kural kutularını çözer. Geçerliyse ((açma, kapama), []), değilse (None, hatalar).
+
+    Kurallar Arduino'daki denetimle aynıdır (geçersiz değer gönderilip ret yenmesin).
+    """
+    if kind == "T":
+        label, integer, low, high, unit = "Fan kuralı", False, RULE_TEMP_MIN, RULE_TEMP_MAX, "°C"
+    elif kind == "L":
+        label, integer, low, high, unit = "LED kuralı", True, 0, RULE_LIGHT_MAX, "%"
+    else:
+        raise ValueError(f"Bilinmeyen kural: {kind!r}")
+    errors: list[str] = []
+    on = _rule_number(f"{label} açma değeri", on_text, integer, errors)
+    off = _rule_number(f"{label} kapama değeri", off_text, integer, errors)
+    if errors:
+        return None, errors
+    if not (low <= on <= high and low <= off <= high):
+        return None, [f"{label} değerleri {low:g}–{high:g} {unit} aralığında olmalı"]
+    if kind == "T" and not on > off:
+        return None, [f"{label}: açma değeri kapamadan büyük olmalı (sıcakta fan açılır)"]
+    if kind == "L" and not on < off:
+        return None, [f"{label}: açma değeri kapamadan küçük olmalı (karanlıkta LED yanar)"]
+    return (on, off), []

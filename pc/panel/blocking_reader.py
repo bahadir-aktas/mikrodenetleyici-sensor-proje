@@ -58,7 +58,9 @@ class BlockingWorker(SerialWorker):
         self._port = port
         with self._send_lock:
             self._writer = SafeWriter(port)
-            self._set_state(CONNECTED)
+        # Kilit dışında: sinyal doğrudan (aynı iş parçacığı) iletilir; pencere "Bağlı"da
+        # hemen komut (THR) gönderir ve send_command aynı kilidi ister.
+        self._set_state(CONNECTED)
         self._last_valid = time.perf_counter()
         self._timer.start()
 

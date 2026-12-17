@@ -1,8 +1,8 @@
-"""Ana pencerenin panelleri (G15, G23, G24, G25, G26).
+"""Ana pencerenin panelleri (G15, G23, G24, G25, G26, G31, G38).
 
 Bağlantı (BAG-01), sensör göstergeleri ve alarm görünümü (GOS-01, ESK-03), eyleyici durumu
-(GOS-04), alarm eşikleri (ESK-01, ESK-02), komutlar (KMT-01, KMT-03, KMT-04), hatalar ve
-olay listesi (HAT-01, HAT-02). Ölçüm paneli Faz 5'te eklenir.
+(GOS-04), alarm eşikleri (ESK-01, ESK-02), otomatik kural (ESK-05), komutlar (KMT-01,
+KMT-03, KMT-04), hatalar ve olay listesi (HAT-01, HAT-02), ölçümler (OLC-04).
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from panel.alarms import SENSORS, Threshold, parse_threshold
+from panel.commands import RULE_DEFAULTS, parse_rule
 from panel.connection import list_ports
 from panel.protocol import MODE_AUTO, MODE_MANUAL, PWM_MAX
 
@@ -280,6 +281,78 @@ class ThresholdPanel(QFrame):
         return self._error.text()
 
 
+RULE_ROWS = (("T", "Fan (sıcaklık)", "°C"), ("L", "LED (ışık)", "%"))
+
+
+def _rule_text(value: float | int) -> str:
+    return f"{value:.1f}" if isinstance(value, float) else str(value)
+
+
+class AutoRulePanel(QFrame):
+    """Arduino'nun otomatik kuralı (THR): açma/kapama değerleri + Uygula (KMT-04, ESK-05).
+
+    Ekran alarm eşiklerinden ayrıdır; bu değerler Arduino'ya gider (bağlanınca ve Uygula'da).
+    Geçersiz girilen kuralın değeri değişmez, diğeri uygulanır.
+    """
+
+    # Yalnız geçerli uygulanan kurallar: {"T": (açma, kapama), ...}. Tür object: Signal(dict)
+    # Qt sözlüğüne çevirip anahtarları sıralar (gönderim sırası T, L kalsın).
+    changed = Signal(object)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self._values: dict[str, tuple] = dict(RULE_DEFAULTS)
+        self._inputs: dict[str, tuple[QLineEdit, QLineEdit]] = {}
+        layout = QGridLayout(self)
+        layout.addWidget(_title("Otomatik kural (Arduino uygular)"), 0, 0, 1, 4)
+        layout.addWidget(QLabel("Açma"), 1, 1)
+        layout.addWidget(QLabel("Kapama"), 1, 2)
+        for row, (kind, label, unit) in enumerate(RULE_ROWS, start=2):
+            on, off = QLineEdit(), QLineEdit()
+            for box, value in zip((on, off), self._values[kind]):
+                box.setText(_rule_text(value))
+                box.setMaximumWidth(70)
+                box.returnPressed.connect(self.apply)
+            self._inputs[kind] = (on, off)
+            layout.addWidget(QLabel(label), row, 0)
+            layout.addWidget(on, row, 1)
+            layout.addWidget(off, row, 2)
+            layout.addWidget(QLabel(unit), row, 3)
+        self.apply_button = QPushButton("Uygula")
+        self.apply_button.clicked.connect(self.apply)
+        layout.addWidget(self.apply_button, len(RULE_ROWS) + 2, 0, 1, 4)
+        self._error = QLabel("")
+        self._error.setWordWrap(True)
+        self._error.setStyleSheet(f"QLabel {{ color: {ERROR_COLOR}; }}")
+        layout.addWidget(self._error, len(RULE_ROWS) + 3, 0, 1, 4)
+
+    def set_texts(self, kind: str, on: str, off: str) -> None:
+        on_box, off_box = self._inputs[kind]
+        on_box.setText(on)
+        off_box.setText(off)
+
+    def apply(self) -> None:
+        """Kutuları doğrular; geçerli olanları uygular (ve yayar), hataları gösterir."""
+        errors: list[str] = []
+        applied: dict[str, tuple] = {}
+        for kind, (on_box, off_box) in self._inputs.items():
+            values, problems = parse_rule(kind, on_box.text(), off_box.text())
+            if values is None:
+                errors.extend(problems)
+            else:
+                self._values[kind] = applied[kind] = values
+        self._error.setText("\n".join(errors))
+        if applied:
+            self.changed.emit(applied)
+
+    def values(self) -> dict[str, tuple]:
+        return dict(self._values)
+
+    def error_text(self) -> str:
+        return self._error.text()
+
+
 class CommandPanel(QFrame):
     """LED ve fan: Kapat / Aç düğmesi + kaydırıcı; mod: Manuel / Otomatik (KMT-01, KMT-04).
 
@@ -304,6 +377,11 @@ class CommandPanel(QFrame):
         self.auto_button = QPushButton("Otomatik")
         self.manual_button.clicked.connect(lambda: self._emit("MODE", MODE_MANUAL))
         self.auto_button.clicked.connect(lambda: self._emit("MODE", MODE_AUTO))
+        for button in (self.manual_button, self.auto_button):
+            button.setCheckable(True)          # basılı görünen: Arduino'nun bildirdiği mod
+        self._manual_widgets = (self.led_off_button, self.led_on_button, self.led_slider,
+                                self.fan_off_button, self.fan_on_button, self.fan_slider)
+        self.set_mode(MODE_MANUAL)             # Arduino manuel modda açılır (protokol bölüm 7)
         layout.addWidget(QLabel("Mod"), 3, 0)
         layout.addWidget(self.manual_button, 3, 1)
         layout.addWidget(self.auto_button, 3, 2, 1, 2)
@@ -361,6 +439,14 @@ class CommandPanel(QFrame):
                 slider.setValue(level)
                 slider.blockSignals(False)
                 label.setText(str(level))
+
+    def set_mode(self, mode: str) -> None:
+        """Arduino'nun bildirdiği modu gösterir; otomatikte elle LED/fan denetimi kapanır (KMT-04)."""
+        auto = mode == MODE_AUTO
+        self.manual_button.setChecked(not auto)
+        self.auto_button.setChecked(auto)
+        for widget in self._manual_widgets:
+            widget.setEnabled(not auto)
 
     def show_result(self, text: str, ok: bool | None) -> None:
         """ok: True uygulandı (yeşil), False uygulanmadı (kırmızı), None bekleniyor (gri)."""

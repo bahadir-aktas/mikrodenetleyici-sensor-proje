@@ -112,3 +112,100 @@ def test_evaluate_without_threshold() -> None:
 def test_alarm_flag() -> None:
     assert AlarmState.HIGH.is_alarm and AlarmState.LOW.is_alarm
     assert not AlarmState.NORMAL.is_alarm and not AlarmState.NO_DATA.is_alarm
+
+
+# --- Histerezis ve süre koşulu (ESK-04) ------------------------------------------------------
+from panel.alarms import ALARM_HOLD_S, HYSTERESIS, AlarmTracker  # noqa: E402
+
+HIGH30 = Threshold(None, 30.0)
+
+
+def _feed(tracker: AlarmTracker, name: str, samples, threshold: Threshold) -> list[AlarmState]:
+    """(an, değer) çiftlerini sırayla verir, her adımdaki durumu döndürür."""
+    return [tracker.update(name, value, threshold, t) for t, value in samples]
+
+
+def test_hold_time_is_half_second_and_hysteresis_defined() -> None:
+    assert ALARM_HOLD_S == 0.5
+    assert HYSTERESIS["temp"] == 0.5             # isterdeki örnek: 30 °C'de alarm, 29,5'te normal
+    assert set(HYSTERESIS) == set(SENSORS)
+    assert all(h > 0 for h in HYSTERESIS.values())
+
+
+def test_alarm_needs_half_second_over_threshold() -> None:
+    tracker = AlarmTracker()
+    states = _feed(tracker, "temp", [(0.0, 31.0), (0.49, 31.0), (0.5, 31.0)], HIGH30)
+    assert states == [AlarmState.NORMAL, AlarmState.NORMAL, AlarmState.HIGH]
+
+
+def test_short_spike_does_not_raise_alarm() -> None:
+    """Tek bir sıçrama (0,3 sn) alarm değil; süre sayacı her geri dönüşte baştan başlar."""
+    tracker = AlarmTracker()
+    states = _feed(tracker, "temp", [(0.0, 31.0), (0.3, 29.0), (0.6, 31.0), (1.0, 31.0), (1.1, 31.0)],
+                   HIGH30)
+    assert states == [AlarmState.NORMAL] * 4 + [AlarmState.HIGH]
+
+
+def test_oscillating_value_does_not_flicker() -> None:
+    """ESK-04 kabulü: değer eşiğin çevresinde salınırken alarm titremez (ne açılır ne kapanır)."""
+    samples = [(i * 0.1, 30.4 if i % 2 else 29.6) for i in range(100)]
+    quiet = AlarmTracker()
+    assert set(_feed(quiet, "temp", samples, HIGH30)) == {AlarmState.NORMAL}
+    raised = AlarmTracker()
+    _feed(raised, "temp", [(-1.0, 35.0), (-0.4, 35.0)], HIGH30)
+    assert set(_feed(raised, "temp", samples, HIGH30)) == {AlarmState.HIGH}
+
+
+def test_high_alarm_ends_only_below_hysteresis_band() -> None:
+    tracker = AlarmTracker()
+    _feed(tracker, "temp", [(0.0, 35.0), (0.5, 35.0)], HIGH30)
+    assert _feed(tracker, "temp", [(1.0, 29.6), (2.0, 29.6)], HIGH30)[-1] is AlarmState.HIGH
+    states = _feed(tracker, "temp", [(3.0, 29.5), (3.49, 29.5), (3.5, 29.5)], HIGH30)
+    assert states == [AlarmState.HIGH, AlarmState.HIGH, AlarmState.NORMAL]
+
+
+def test_low_alarm_hysteresis() -> None:
+    low20 = Threshold(20.0, None)
+    tracker = AlarmTracker()
+    _feed(tracker, "light", [(0.0, 10), (0.5, 10)], low20)
+    band = 20.0 + HYSTERESIS["light"]
+    assert _feed(tracker, "light", [(1.0, band - 0.5), (2.0, band - 0.5)], low20)[-1] is AlarmState.LOW
+    assert _feed(tracker, "light", [(3.0, band), (3.5, band)], low20)[-1] is AlarmState.NORMAL
+
+
+def test_missing_value_keeps_alarm_and_restarts_timer() -> None:
+    """Veri yoksa NO_DATA döner; bilinen alarm korunur, süren sayaç sıfırlanır."""
+    tracker = AlarmTracker()
+    _feed(tracker, "temp", [(0.0, 35.0), (0.5, 35.0)], HIGH30)
+    assert tracker.update("temp", None, HIGH30, 1.0) is AlarmState.NO_DATA
+    assert tracker.update("temp", 35.0, HIGH30, 1.1) is AlarmState.HIGH
+    fresh = AlarmTracker()
+    states = _feed(fresh, "temp", [(0.0, 31.0), (0.3, None), (0.6, 31.0), (1.0, 31.0), (1.1, 31.0)],
+                   HIGH30)
+    assert states == [AlarmState.NORMAL, AlarmState.NO_DATA, AlarmState.NORMAL, AlarmState.NORMAL,
+                      AlarmState.HIGH]
+    assert tracker.update("temp", math.nan, HIGH30, 2.0) is AlarmState.NO_DATA
+
+
+def test_hysteresis_does_not_hide_other_side() -> None:
+    """Eşikler birbirine yakınsa: üst alarmdan doğrudan alt eşiğin altına inen değer LOW olur."""
+    close = Threshold(20.0, 20.3)
+    tracker = AlarmTracker()
+    _feed(tracker, "temp", [(0.0, 25.0), (0.5, 25.0)], close)
+    assert _feed(tracker, "temp", [(1.0, 19.9), (1.5, 19.9)], close)[-1] is AlarmState.LOW
+
+
+def test_removed_threshold_ends_alarm() -> None:
+    tracker = AlarmTracker()
+    _feed(tracker, "temp", [(0.0, 35.0), (0.5, 35.0)], HIGH30)
+    states = _feed(tracker, "temp", [(1.0, 35.0), (1.5, 35.0)], Threshold())
+    assert states[-1] is AlarmState.NORMAL
+
+
+def test_sensors_tracked_separately() -> None:
+    tracker = AlarmTracker()
+    tracker.update("temp", 35.0, HIGH30, 0.0)
+    tracker.update("light", 50, Threshold(), 0.3)
+    assert tracker.update("temp", 35.0, HIGH30, 0.5) is AlarmState.HIGH
+    assert tracker.state("temp") is AlarmState.HIGH
+    assert tracker.state("light") is AlarmState.NORMAL

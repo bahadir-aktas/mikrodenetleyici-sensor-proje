@@ -108,3 +108,38 @@ def test_clear_drops_pending_without_counting() -> None:
     assert tracker.pending() == []
     assert tracker.expire(now=10.0) == []
     assert tracker.unacked == 0
+
+
+# --- Otomatik kural değerleri (THR; KMT-04, ESK-05) ------------------------------------------
+from panel.commands import RULE_DEFAULTS, parse_rule  # noqa: E402
+
+
+def test_rule_defaults_match_protocol_startup() -> None:
+    """Protokol bölüm 7: Arduino açılınca T 30,0/28,0 °C, L %20/%30."""
+    assert RULE_DEFAULTS == {"T": (30.0, 28.0), "L": (20, 30)}
+
+
+@pytest.mark.parametrize("kind, on, off, expected", [
+    ("T", "30", "28", (30.0, 28.0)),
+    ("T", "30,5", " 28.25 ", (30.5, 28.2)),      # 1 haneye yuvarlanır (protokol yazımı)
+    ("L", "20", "30", (20, 30)),
+    ("L", "0", "100", (0, 100)),
+])
+def test_valid_rules(kind: str, on: str, off: str, expected: tuple) -> None:
+    assert parse_rule(kind, on, off) == (expected, [])
+
+
+@pytest.mark.parametrize("kind, on, off, message", [
+    ("T", "28", "30", "açma değeri kapamadan büyük olmalı"),
+    ("T", "30", "30.04", "açma değeri kapamadan büyük olmalı"),   # yuvarlanınca eşit
+    ("T", "120", "28", "2–110 °C"),
+    ("T", "abc", "28", "sayı olmalı"),
+    ("T", "", "28", "boş bırakılamaz"),
+    ("L", "30", "20", "açma değeri kapamadan küçük olmalı"),
+    ("L", "20.5", "30", "tam sayı olmalı"),
+    ("L", "20", "101", "0–100 %"),
+])
+def test_invalid_rules(kind: str, on: str, off: str, message: str) -> None:
+    values, errors = parse_rule(kind, on, off)
+    assert values is None
+    assert any(message in e for e in errors), errors

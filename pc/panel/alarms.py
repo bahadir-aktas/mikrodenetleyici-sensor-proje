@@ -2,7 +2,7 @@
 
 Qt'siz. Bu eşikler yalnız bilgisayarda kullanılır; Arduino'nun otomatik kuralı (THR)
 ayrı bir şeydir (protokol 5.2 "Ekrandaki alarm ile bu kural aynı şey mi?").
-Histerezis ve süre koşulu (ESK-04) Faz 6'da eklenir.
+Histerezis ve süre koşulu (ESK-04): AlarmTracker.
 """
 from __future__ import annotations
 
@@ -94,3 +94,60 @@ def evaluate(value: float | None, threshold: Threshold) -> AlarmState:
     if threshold.low is not None and value < threshold.low:
         return AlarmState.LOW
     return AlarmState.NORMAL
+
+
+# --- Histerezis ve süre koşulu (G39 / ESK-04) ------------------------------------------------
+ALARM_HOLD_S = 0.5                     # yeni durum en az bu kadar sürmeli (alarm ve normale dönüş)
+HYSTERESIS: dict[str, float] = {       # alarm bitişi için eşikten bu kadar geri gelmeli
+    "temp": 0.5,                       # °C (30'da alarm → 29,5'te normal)
+    "light": 2.0,                      # %
+    "dist": 2.0,                       # cm
+}
+
+
+def _target(value: float, threshold: Threshold, current: AlarmState, band: float) -> AlarmState:
+    """Değerin gitmek istediği durum: önce düz karşılaştırma, normalse histerezis bandı."""
+    state = evaluate(value, threshold)
+    if state is not AlarmState.NORMAL:
+        return state
+    if current is AlarmState.HIGH and threshold.high is not None and value > threshold.high - band:
+        return AlarmState.HIGH
+    if current is AlarmState.LOW and threshold.low is not None and value < threshold.low + band:
+        return AlarmState.LOW
+    return AlarmState.NORMAL
+
+
+class AlarmTracker:
+    """Sensör başına alarm durumu; sınırda titremeyi önler (ESK-04).
+
+    - Alarm, değer eşiğin ötesinde en az ALARM_HOLD_S kalınca başlar.
+    - Alarm, değer eşikten HYSTERESIS kadar geri gelip orada ALARM_HOLD_S kalınca biter.
+    - Veri yoksa (None/NaN) NO_DATA döner; bilinen durum korunur, süren sayaç sıfırlanır.
+    """
+
+    def __init__(self, hold_s: float = ALARM_HOLD_S) -> None:
+        self.hold_s = hold_s
+        self._state = {name: AlarmState.NORMAL for name in SENSORS}
+        self._candidate: dict[str, tuple[AlarmState, float] | None] = {name: None for name in SENSORS}
+
+    def state(self, name: str) -> AlarmState:
+        """Bilinen son durum (NORMAL / LOW / HIGH)."""
+        return self._state[name]
+
+    def update(self, name: str, value: float | None, threshold: Threshold, now: float) -> AlarmState:
+        if value is None or math.isnan(value):
+            self._candidate[name] = None
+            return AlarmState.NO_DATA
+        current = self._state[name]
+        target = _target(value, threshold, current, HYSTERESIS[name])
+        if target is current:
+            self._candidate[name] = None
+            return current
+        candidate = self._candidate[name]
+        if candidate is None or candidate[0] is not target:
+            candidate = (target, now)
+            self._candidate[name] = candidate
+        if now - candidate[1] >= self.hold_s:
+            self._state[name] = target
+            self._candidate[name] = None
+        return self._state[name]

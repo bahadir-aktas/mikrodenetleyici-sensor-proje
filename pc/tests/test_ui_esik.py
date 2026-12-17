@@ -1,5 +1,5 @@
 """Eşik paneli ve alarm görünümü (ESK-01, ESK-02, ESK-03)."""
-from panel.alarms import AlarmState, Threshold
+from panel.alarms import ALARM_HOLD_S, AlarmState, Threshold
 from panel.protocol import DataMsg
 from panel.ui.main_window import MainWindow
 
@@ -7,6 +7,12 @@ from panel.ui.main_window import MainWindow
 def _data(seq: int = 1, temp: float | None = 23.5, light: int | None = 61,
           dist: float | None = 87.4, err: int = 0) -> DataMsg:
     return DataMsg(seq, seq * 50, temp, light, dist, 0, 0, "M", err)
+
+
+def _settle(win: MainWindow, t: float) -> None:
+    """t anında ve süre koşulu (ESK-04) dolunca ekranı yeniler."""
+    win.refresh(now=t)
+    win.refresh(now=t + ALARM_HOLD_S)
 
 
 def test_no_thresholds_at_start(win: MainWindow) -> None:
@@ -48,7 +54,10 @@ def test_alarm_shown_on_gauge_and_logged(win: MainWindow) -> None:
     win.thresholds.set_texts("temp", "", "30")
     win.thresholds.apply_button.click()
     win.on_data(_data(1, temp=35.0), 10.0)
-    win.refresh(now=10.01)
+    win.refresh(now=10.0)
+    assert win.alarm_state("temp") is AlarmState.NORMAL     # ESK-04: 0,5 sn sürmeden alarm yok
+    assert not win.gauges["temp"].in_alarm()
+    win.refresh(now=10.0 + ALARM_HOLD_S)
     assert win.alarm_state("temp") is AlarmState.HIGH
     gauge = win.gauges["temp"]
     assert gauge.in_alarm()
@@ -62,7 +71,7 @@ def test_alarm_text_blinks(win: MainWindow) -> None:
     win.thresholds.apply_button.click()
     win.on_data(_data(1, temp=35.0), 10.0)
     seen = set()
-    for i in range(6):
+    for i in range(10):
         win.refresh(now=10.0 + i * 0.25)
         seen.add(win.gauges["temp"].alarm_visible())
     assert seen == {True, False}
@@ -72,10 +81,10 @@ def test_alarm_cleared_and_logged_once(win: MainWindow) -> None:
     win.thresholds.set_texts("temp", "20", "30")
     win.thresholds.apply_button.click()
     win.on_data(_data(1, temp=35.0), 10.0)
-    win.refresh(now=10.0)
-    win.refresh(now=10.1)                         # aynı alarm ikinci kez yazılmaz
-    win.on_data(_data(2, temp=25.0), 10.2)
-    win.refresh(now=10.2)
+    _settle(win, 10.0)
+    win.refresh(now=10.6)                         # aynı alarm ikinci kez yazılmaz
+    win.on_data(_data(2, temp=25.0), 10.7)
+    _settle(win, 10.7)
     assert win.alarm_state("temp") is AlarmState.NORMAL
     assert not win.gauges["temp"].in_alarm()
     entries = win.event_log.entries()
@@ -87,7 +96,7 @@ def _alarm_window(win: MainWindow) -> None:
     win.thresholds.set_texts("temp", "", "30")
     win.thresholds.apply_button.click()
     win.on_data(_data(1, temp=35.0), 10.0)
-    win.refresh(now=10.0)
+    _settle(win, 10.0)
 
 
 def test_alarm_ends_after_gap_when_value_returns_normal(win: MainWindow) -> None:
@@ -96,7 +105,7 @@ def test_alarm_ends_after_gap_when_value_returns_normal(win: MainWindow) -> None
     win.refresh(now=12.5)                         # 2 sn'den uzun veri yok
     assert win.alarm_state("temp") is AlarmState.NO_DATA
     win.on_data(_data(2, temp=25.0), 13.0)
-    win.refresh(now=13.0)
+    _settle(win, 13.0)
     assert sum("Sıcaklık normale döndü" in e for e in win.event_log.entries()) == 1
     assert win.alarm_started_at("temp") is None
 
@@ -116,7 +125,7 @@ def test_low_alarm(win: MainWindow) -> None:
     win.thresholds.set_texts("light", "20", "")
     win.thresholds.apply_button.click()
     win.on_data(_data(1, light=5), 1.0)
-    win.refresh(now=1.0)
+    _settle(win, 1.0)
     assert win.alarm_state("light") is AlarmState.LOW
     assert win.gauges["light"].alarm_text() == "ALT EŞİĞİN ALTINDA (20 %)"
 
@@ -136,5 +145,5 @@ def test_threshold_change_reevaluates(win: MainWindow) -> None:
     assert win.alarm_state("temp") is AlarmState.NORMAL
     win.thresholds.set_texts("temp", "", "30")
     win.thresholds.apply_button.click()
-    win.refresh(now=1.03)
+    _settle(win, 1.03)
     assert win.alarm_state("temp") is AlarmState.HIGH

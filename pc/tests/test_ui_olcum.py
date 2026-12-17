@@ -17,10 +17,15 @@ CONNECT_MS = 3000
 TARGET_MS = 100.0
 
 
+RULE_COMMANDS = 2          # bağlanınca giden otomatik kural komutları (THR T, THR L; G38)
+
+
 def _connect(qtbot, win: MainWindow, url: str) -> None:
+    """Bağlanır ve bağlanınca giden kural komutlarının onayını bekler (gecikme ölçümüne girerler)."""
     win.connect_to(url)
     qtbot.waitUntil(lambda: win.status_text() == "Bağlı", timeout=CONNECT_MS)
     qtbot.waitUntil(lambda: win.state.last is not None, timeout=CONNECT_MS)
+    qtbot.waitUntil(lambda: len(win.command_latency.values()) == RULE_COMMANDS, timeout=CONNECT_MS)
 
 
 def test_command_latency_within_target(qtbot, win: MainWindow, start_fake) -> None:
@@ -32,7 +37,7 @@ def test_command_latency_within_target(qtbot, win: MainWindow, start_fake) -> No
         qtbot.waitUntil(lambda lv=level: win.commands.result_text() == f"LED {lv} uygulandı",
                         timeout=1000)
     stats = summarize(win.command_latency.values())
-    assert stats.n == 50
+    assert stats.n == RULE_COMMANDS + 50
     assert stats.median <= TARGET_MS and stats.p95 <= TARGET_MS
 
 
@@ -126,7 +131,7 @@ def test_save_measurements_csv_round_trip(qtbot, win: MainWindow, start_fake, tm
     assert conditions["port"] == device.url
     assert "geçici" in conditions["not"]
     assert len(series["rtt_ms"]) == 20
-    assert len(series["komut_ms"]) == 1
+    assert len(series["komut_ms"]) == RULE_COMMANDS + 1
     assert len(series["cizim_arasi_ms"]) > 10
     assert len(series["olay_dongusu_ms"]) > 10
 
@@ -139,6 +144,9 @@ def test_blocking_mode_works_but_reads_in_main_thread(qtbot, start_fake) -> None
     try:
         _connect(qtbot, win, start_fake("normal").url)
         assert win._worker.thread() is QThread.currentThread()     # okuma ana iş parçacığında
+        # Bağlanınca kural (THR) gönderimi "Bağlı" sinyalinin içinden, aynı iş parçacığında olur:
+        # gönderim kilidi tutulurken bildirilirse kendini kilitler (M1'de bulunan hata).
+        qtbot.waitUntil(lambda: win.commands.result_text() == "THR L 20 30 uygulandı", timeout=2000)
         win.send_command("LED", 30)
         qtbot.waitUntil(lambda: win.commands.result_text() == "LED 30 uygulandı", timeout=2000)
         win.disconnect()

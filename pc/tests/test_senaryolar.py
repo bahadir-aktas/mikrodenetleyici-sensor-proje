@@ -24,7 +24,8 @@ def test_normal_command_changes_actuator(qtbot, win: MainWindow, start_fake) -> 
     qtbot.waitUntil(lambda: win.actuators.led_text() == "200 / 255", timeout=1000)
     win.commands.auto_button.click()
     qtbot.waitUntil(lambda: win.actuators.mode_text() == "Otomatik", timeout=1000)
-    win.commands.fan_on_button.click()
+    # Otomatikte elle düğmeler kapalıdır (KMT-04); Arduino'nun reddi doğrudan komutla denenir
+    win.send_command("FAN", 255)
     qtbot.waitUntil(lambda: "Otomatik moddayken elle komut verilemez" in win.commands.result_text(),
                     timeout=1000)
 
@@ -67,11 +68,15 @@ def test_corrupt_scenario_counts_bad_messages(qtbot, win: MainWindow, start_fake
 
 
 def test_no_ack_scenario_warns(qtbot, win: MainWindow, start_fake) -> None:
-    """KMT-03: onay gelmezse 500 ms sonra uyarı, onaysız komut sayacı 1."""
+    """KMT-03: onay gelmezse 500 ms sonra uyarı, onaysız komut sayacı 1 artar.
+
+    Bağlanınca giden iki otomatik kural komutu (THR) da bu senaryoda onaysız kalır.
+    """
     _connect(qtbot, win, start_fake("onaysiz").url)
+    qtbot.waitUntil(lambda: win.errors.counter_text("unacked") == "2", timeout=1500)
     win.commands.fan_on_button.click()
-    qtbot.waitUntil(lambda: "uygulanamadı" in win.commands.result_text(), timeout=1500)
-    assert win.errors.counter_text("unacked") == "1"
+    qtbot.waitUntil(lambda: win.commands.result_text().startswith("FAN 255 uygulanamadı"), timeout=1500)
+    assert win.errors.counter_text("unacked") == "3"
 
 
 def test_disconnect_scenario_reconnects(qtbot, win: MainWindow, start_fake) -> None:
