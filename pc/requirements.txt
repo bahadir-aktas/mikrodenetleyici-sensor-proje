@@ -1,0 +1,10 @@
+# Bilgisayar programı için Python paketleri (Python 3.12; kurulan sürümler sabit)
+# Kurulum (depo kökünde):
+#   py -3.12 -m venv .venv
+#   .venv\Scripts\python -m pip install -r pc\requirements.txt
+PySide6==6.12.1
+pyqtgraph==0.14.0
+pyserial==3.5
+numpy==2.5.5
+pytest==9.2.0
+pytest-qt==4.5.0

@@ -1,0 +1,10 @@
+{
+  "name": "sanal-arduino",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sanal Arduino Uno köprüsü (avr8js): derlenmiş Arduino kodunu kartsız çalıştırır",
+  "type": "commonjs",
+  "dependencies": {
+    "avr8js": "0.21.1"
+  }
+}

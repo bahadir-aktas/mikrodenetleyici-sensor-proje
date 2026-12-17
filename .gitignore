@@ -8,6 +8,8 @@ log.md
 kurulum-plani.md
 faz-plani-belgeler-github.md
 faz1-bulgular.md
+uygulama-plani.md
+fazlar/
 kontrol/
 .claude/
 
@@ -17,6 +19,10 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+
+# Derleme çıktısı ve Node paketleri
+build/
+node_modules/
 
 # Editör ve işletim sistemi
 .vscode/
