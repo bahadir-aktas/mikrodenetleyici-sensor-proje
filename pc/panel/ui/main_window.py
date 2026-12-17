@@ -295,6 +295,8 @@ class MainWindow(QMainWindow):
             stale = self.state.last_arrival is None or now - self.state.last_arrival > STALE_S
             self._refresh_sensors(last, stale, now)
             self.actuators.set_state(last.led, last.fan, last.mode)
+            busy = {p.name for p in self.tracker.pending()}
+            self.commands.sync_actual(last.led, last.fan, busy, now)
         for result in self.tracker.expire(now):
             self._show_command_result(result)
         self.errors.set_counters(self.state.counters, self.tracker.unacked)

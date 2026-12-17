@@ -32,6 +32,7 @@ VIRTUAL_URL = "socket://127.0.0.1:7778"    # sanal Arduino (avr8js)
 NO_VALUE = "—"                              # ölçülemedi (0 değil)
 MODE_TEXT = {MODE_MANUAL: "Manuel", MODE_AUTO: "Otomatik"}
 ARDUINO_HINTS = ("CH340", "ARDUINO", "USB")   # port açıklamasında geçerse varsayılan seçilir
+SLIDER_HOLD_S = 0.5                          # gönderimden sonra kaydırıcı bu kadar gerçek duruma eşitlenmez
 
 GAUGE_STYLE = ("QFrame#gauge {{ border: 2px solid {color}; border-radius: 8px; background: {bg}; }}")
 GAUGE_OK_COLOR = "#cccccc"
@@ -283,6 +284,7 @@ class CommandPanel(QFrame):
     """LED ve fan: Kapat / Aç düğmesi + kaydırıcı; mod: Manuel / Otomatik (KMT-01, KMT-04).
 
     Kaydırıcı sürüklenirken komut gönderilmez; bırakınca (ya da klavyeyle değişince) bir kez.
+    Kullanıcı dokunmuyorken kaydırıcı Arduino'nun bildirdiği gerçek değeri gösterir (sync_actual).
     Son komutun sonucu (uygulandı / uygulanmadı / onay yok) altta görünür (KMT-03).
     """
 
@@ -292,6 +294,7 @@ class CommandPanel(QFrame):
         super().__init__(parent)
         self.setFrameShape(QFrame.Shape.StyledPanel)
         layout = QGridLayout(self)
+        self._hold_until = {"LED": 0.0, "FAN": 0.0}   # bu ana kadar gerçek duruma eşitleme yok
         layout.addWidget(_title("Komutlar"), 0, 0, 1, 4)
         self.led_off_button, self.led_on_button, self.led_slider, self._led_value = \
             self._actuator_row(layout, 1, "LED", "LED")
@@ -338,7 +341,26 @@ class CommandPanel(QFrame):
         self._emit(command, level)
 
     def _emit(self, name: str, *values) -> None:
+        if name in self._hold_until:
+            self._hold_until[name] = time.perf_counter() + SLIDER_HOLD_S
         self.command_requested.emit(name, tuple(values))
+
+    def sync_actual(self, led: int, fan: int, busy: set[str], now: float) -> None:
+        """Kaydırıcıları Arduino'nun bildirdiği gerçek duruma eşitler (komut göndermeden).
+
+        Atlanır: kaydırıcı sürükleniyorsa, o eyleyicinin onayı beklenen komutu varsa (busy)
+        ya da son gönderimden beri SLIDER_HOLD_S geçmediyse (onaydan sonra gelen veri henüz
+        eski değeri taşıyabilir; kaydırıcı geri zıplamasın).
+        """
+        for name, slider, label, level in (("LED", self.led_slider, self._led_value, led),
+                                           ("FAN", self.fan_slider, self._fan_value, fan)):
+            if slider.isSliderDown() or name in busy or now < self._hold_until[name]:
+                continue
+            if slider.value() != level:
+                slider.blockSignals(True)
+                slider.setValue(level)
+                slider.blockSignals(False)
+                label.setText(str(level))
 
     def show_result(self, text: str, ok: bool | None) -> None:
         """ok: True uygulandı (yeşil), False uygulanmadı (kırmızı), None bekleniyor (gri)."""
