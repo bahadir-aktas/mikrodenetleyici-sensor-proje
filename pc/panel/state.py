@@ -115,6 +115,16 @@ class PanelState:
         self.last = msg
         self.last_arrival = t_arrival
 
+    def mark_gap(self, t: float) -> None:
+        """Bağlantı kesintisi: NaN satırı ekler, grafik çizgisi burada kesilir.
+
+        Tampon boşsa ya da son satır zaten kesinti işaretiyse eklenmez.
+        """
+        rows = self.buffer.snapshot()
+        if len(rows) == 0 or np.isnan(rows[-1, 1:]).all():
+            return
+        self.buffer.append((t, np.nan, np.nan, np.nan))
+
     def on_counters(self, counters: dict) -> None:
         self.counters = counters
 

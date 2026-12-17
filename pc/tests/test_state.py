@@ -150,6 +150,20 @@ def test_panel_state_window_empty() -> None:
     assert PanelState().window(60.0).shape == (0, len(COLUMNS))
 
 
+def test_panel_state_mark_gap_inserts_nan_row_once() -> None:
+    """Bağlantı kesintisi grafikte çizgiyle birleştirilmesin diye NaN satırı."""
+    st = PanelState()
+    st.mark_gap(5.0)                     # boş tamponda işaret gerekmez
+    assert len(st.samples()) == 0
+    st.on_data(_data(0), 1.0)
+    st.mark_gap(2.0)
+    st.mark_gap(3.0)                     # art arda ikinci işaret eklenmez
+    rows = st.samples()
+    assert len(rows) == 2
+    assert rows[1, 0] == 2.0 and np.isnan(rows[1, 1:]).all()
+    assert st.last is not None and st.last.seq == 0   # göstergeler etkilenmez
+
+
 def test_panel_state_counters_snapshot() -> None:
     st = PanelState()
     st.on_counters({"bad": 2})
