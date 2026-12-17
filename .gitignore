@@ -31,5 +31,9 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
+# Bu bilgisayara özel ayarlar (alarm eşikleri, otomatik kural; program yazar)
+pc/ayarlar.json
+pc/ayarlar.json.tmp
+
 # Ölçüm çıktıları (depoya girip girmeyeceğine Faz 8 rapor taslağında karar verilecek)
 olcumler/

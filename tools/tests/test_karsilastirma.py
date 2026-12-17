@@ -17,7 +17,8 @@ def test_comparison_shows_blocking_is_worse(qtbot, tmp_path) -> None:
         assert conditions["okuyucu"] == mode and conditions["veri_hizi_hz"] == "20"
         assert series["fps"] and series["olay_dongusu_ms"] and series["rtt_ms"]
     summary = (tmp_path / "karsilastirma-ozet.csv").read_text(encoding="utf-8")
-    assert "fps_median" in summary
+    assert summary.startswith("﻿")                         # Türkçe Excel: BOM, ';', virgül
+    assert any(line.startswith("fps_median;") and "," in line for line in summary.splitlines())
     png = tmp_path / "karsilastirma.png"
     assert png.exists() and png.stat().st_size > 5000
 

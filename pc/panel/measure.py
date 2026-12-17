@@ -6,7 +6,6 @@ Bütün zamanlar time.perf_counter() saniyesi, bütün süreler milisaniye.
 """
 from __future__ import annotations
 
-import csv
 import time
 from collections import deque
 from collections.abc import Callable, Iterable
@@ -16,11 +15,14 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
+from panel import csvio
+
 WINDOW_S = 60.0                  # canlı dağılımlar için son 60 sn (OLC-03)
 LOOP_LAG_INTERVAL_MS = 10        # olay döngüsü gecikmesi ölçen zamanlayıcının aralığı
 PING_TIMEOUT_S = 1.0             # bu kadar sürede cevaplanmayan ping kayıp sayılır
 PING_METHOD = "dur-bekle (yolda tek ping; sonraki cevap ya da 1 sn zaman aşımından sonra)"
 CSV_COMMENT = "# "
+CSV_SERIES = "#diziler: "        # dizi adları (örneği olmayan dizi de geri okunsun)
 
 
 # --- İstatistik ---------------------------------------------------------------------------------
@@ -101,33 +103,41 @@ class FrameMeter:
 # --- CSV (OLC-04) --------------------------------------------------------------------------------
 def write_csv(path: str | Path, series: dict[str, list[tuple[float, float]]],
               conditions: dict[str, str]) -> None:
-    """Uzun biçim: `olcum,zaman_s,deger`; koşullar başta `# anahtar: değer` satırları."""
-    with open(path, "w", newline="", encoding="utf-8") as f:
+    """Uzun biçim: `olcum;zaman_s;deger`; koşullar başta `# anahtar: değer` satırları.
+
+    Türkçe Excel biçiminde (csvio). Dizi adları ayrıca `#diziler:` satırında: örneği olmayan
+    dizi de geri okunur.
+    """
+    with open(path, "w", newline="", encoding=csvio.ENCODING) as f:
         for key, value in conditions.items():
             f.write(f"{CSV_COMMENT}{key}: {value}\n")
-        writer = csv.writer(f)
+        f.write(f"{CSV_SERIES}{csvio.DELIMITER.join(series)}\n")
+        writer = csvio.writer(f)
         writer.writerow(["olcum", "zaman_s", "deger"])
         for name, items in series.items():
             for t, value in items:
-                writer.writerow([name, repr(float(t)), repr(float(value))])
+                writer.writerow([name, csvio.format_number(float(t)), csvio.format_number(float(value))])
 
 
 def read_csv(path: str | Path) -> tuple[dict[str, str], dict[str, list[tuple[float, float]]]]:
     """write_csv'nin yazdığını geri okur: (koşullar, ölçüm adı → [(zaman, değer)])."""
     conditions: dict[str, str] = {}
     series: dict[str, list[tuple[float, float]]] = {}
-    with open(path, newline="", encoding="utf-8") as f:
+    with open(path, newline="", encoding=csvio.ENCODING) as f:
         rows = []
         for line in f:
-            if line.startswith(CSV_COMMENT):
-                key, _, value = line[len(CSV_COMMENT):].rstrip("\n").partition(": ")
+            if line.startswith(CSV_SERIES):
+                names = line[len(CSV_SERIES):].rstrip("\r\n").split(csvio.DELIMITER)
+                series.update({name: [] for name in names if name})
+            elif line.startswith(CSV_COMMENT):
+                key, _, value = line[len(CSV_COMMENT):].rstrip("\r\n").partition(": ")
                 conditions[key] = value
             else:
                 rows.append(line)
-    reader = csv.reader(rows)
+    reader = csvio.reader(rows)
     next(reader, None)                                 # başlık
     for name, t, value in reader:
-        series.setdefault(name, []).append((float(t), float(value)))
+        series.setdefault(name, []).append((csvio.parse_number(t), csvio.parse_number(value)))
     return conditions, series
 
 

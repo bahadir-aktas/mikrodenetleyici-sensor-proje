@@ -14,7 +14,6 @@ Kullanım (depo kökünde; ≈2 dakika, iki pencere sırayla açılır):
 from __future__ import annotations
 
 import argparse
-import csv
 import sys
 import time
 from collections.abc import Callable
@@ -30,6 +29,7 @@ import pyqtgraph.exporters  # noqa: E402,F401  (ImageExporter için açıkça y�
 from PySide6.QtCore import QEventLoop, Qt, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from panel import csvio  # noqa: E402
 from panel.measure import PingMeter, SeriesLog, summarize  # noqa: E402
 from panel.ui.main_window import READER_BLOCKING, READER_THREAD, MainWindow  # noqa: E402
 from sahte_arduino import FakeArduino  # noqa: E402
@@ -147,12 +147,13 @@ def run_comparison(seconds: float = DEFAULT_SECONDS, rate_hz: int = DEFAULT_RATE
 
 
 def _write_summary(path: Path, results: dict[str, dict], seconds: float, rate_hz: int) -> None:
-    with open(path, "w", newline="", encoding="utf-8") as f:
+    """Türkçe Excel biçiminde (BOM, ';', ondalık virgül; panel.csvio)."""
+    with open(path, "w", newline="", encoding=csvio.ENCODING) as f:
         f.write(f"# sahte Arduino, {rate_hz} Hz, her mod {seconds:g} sn; sayılar geçici\n")
-        writer = csv.writer(f)
+        writer = csvio.writer(f)
         writer.writerow(["olcum", *MODES])
         for row in SUMMARY_ROWS:
-            writer.writerow([row, *(f"{results[m][row]:.2f}" for m in MODES)])
+            writer.writerow([row, *(f"{results[m][row]:.2f}".replace(".", ",") for m in MODES)])
 
 
 def _write_plot(path: Path, results: dict[str, dict], seconds: float, rate_hz: int) -> None:

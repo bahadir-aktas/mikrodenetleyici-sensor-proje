@@ -368,6 +368,7 @@ class CommandPanel(QFrame):
         self.setFrameShape(QFrame.Shape.StyledPanel)
         layout = QGridLayout(self)
         self._hold_until = {"LED": 0.0, "FAN": 0.0}   # bu ana kadar gerçek duruma eşitleme yok
+        self._actual = {"LED": 0, "FAN": 0}            # Arduino'nun bildirdiği son değer
         layout.addWidget(_title("Komutlar"), 0, 0, 1, 4)
         self.led_off_button, self.led_on_button, self.led_slider, self._led_value = \
             self._actuator_row(layout, 1, "LED", "LED")
@@ -430,15 +431,29 @@ class CommandPanel(QFrame):
         ya da son gönderimden beri SLIDER_HOLD_S geçmediyse (onaydan sonra gelen veri henüz
         eski değeri taşıyabilir; kaydırıcı geri zıplamasın).
         """
-        for name, slider, label, level in (("LED", self.led_slider, self._led_value, led),
-                                           ("FAN", self.fan_slider, self._fan_value, fan)):
+        for name, level in (("LED", led), ("FAN", fan)):
+            self._actual[name] = level
+            slider = self.led_slider if name == "LED" else self.fan_slider
             if slider.isSliderDown() or name in busy or now < self._hold_until[name]:
                 continue
-            if slider.value() != level:
-                slider.blockSignals(True)
-                slider.setValue(level)
-                slider.blockSignals(False)
-                label.setText(str(level))
+            self._show_level(name, level)
+
+    def revert(self, name: str) -> None:
+        """Gönderilemeyen komuttan sonra kaydırıcıyı hemen son bilinen gerçek değere döndürür
+        (bağlantı yokken 0,5 sn sonra bayat değere zıplamasın)."""
+        if name not in self._hold_until:
+            return
+        self._hold_until[name] = 0.0
+        self._show_level(name, self._actual[name])
+
+    def _show_level(self, name: str, level: int) -> None:
+        slider, label = ((self.led_slider, self._led_value) if name == "LED"
+                         else (self.fan_slider, self._fan_value))
+        if slider.value() != level:
+            slider.blockSignals(True)
+            slider.setValue(level)
+            slider.blockSignals(False)
+        label.setText(str(level))
 
     def set_mode(self, mode: str) -> None:
         """Arduino'nun bildirdiği modu gösterir; otomatikte elle LED/fan denetimi kapanır (KMT-04)."""
@@ -538,10 +553,9 @@ class MeasurePanel(QFrame):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setFrameShape(QFrame.Shape.StyledPanel)
-        layout = QGridLayout(self)
-        layout.addWidget(_title("Ölçümler"), 0, 0, 1, 2)
+        layout = QGridLayout(self)           # başlık yok: sekme adı "Ölçümler"
         self._values: dict[str, QLabel] = {}
-        for row, (key, label) in enumerate(MEASURE_ROWS.items(), start=1):
+        for row, (key, label) in enumerate(MEASURE_ROWS.items()):
             value = QLabel("—")
             value.setWordWrap(True)
             layout.addWidget(QLabel(label), row, 0)
@@ -555,8 +569,9 @@ class MeasurePanel(QFrame):
         buttons = QHBoxLayout()
         buttons.addWidget(self.measure_button)
         buttons.addWidget(self.save_button)
-        layout.addLayout(buttons, len(MEASURE_ROWS) + 1, 0, 1, 2)
+        layout.addLayout(buttons, len(MEASURE_ROWS), 0, 1, 2)
         layout.setColumnStretch(1, 1)
+        layout.setRowStretch(len(MEASURE_ROWS) + 1, 1)    # sekme uzunsa satırlar üstte kalır
 
     def set_text(self, key: str, text: str) -> None:
         self._values[key].setText(text)
@@ -578,8 +593,7 @@ class EventLog(QFrame):
         self._list.setWordWrap(True)                 # uzun satır kesilmez, alta kayar
         self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_title("Olaylar"))
+        layout.setContentsMargins(0, 0, 0, 0)            # başlık yok: sekme adı "Olaylar"
         layout.addWidget(self._list)
 
     def add(self, text: str) -> None:

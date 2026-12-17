@@ -9,10 +9,20 @@ from __future__ import annotations
 
 import time
 from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from panel.alarms import SENSORS, AlarmState, AlarmTracker, Threshold
 from panel.blocking_reader import BlockingWorker
@@ -20,6 +30,8 @@ from panel.commands import CommandResult, CommandTracker
 from panel.measure import PING_METHOD, FrameMeter, LoopLagMeter, PingMeter, SeriesLog, summarize, write_csv
 from panel.protocol import AckMsg, DataMsg, EventMsg, HelloMsg
 from panel.reader import CLOSED, CONNECTED, CONNECTING, LOST, SerialWorker, start_worker, stop_worker
+from panel.recorder import DataRecorder
+from panel.settings import load_settings, save_settings
 from panel.state import WINDOW_S, PanelState
 from panel.ui.panels import (
     EVENT_TEXTS,
@@ -67,6 +79,17 @@ NOT_CONNECTED_MEASURE = "Bağlı değil: ölçüm yapılamadı"
 SIMULATED_PREFIXES = ("socket://", "rfc2217://")    # sahte / sanal Arduino / Wokwi
 NOTE_SIMULATED = "gerçek kart değil (sahte/sanal Arduino): sayılar geçici, gerçek kart ölçümü Faz 9'da"
 NOTE_REAL = "gerçek kart"
+RECORD_TEXT = "Veriyi kaydet"
+RECORD_FLUSH_S = 1.0                # veri kaydı toplu yazım aralığı (KAY-01)
+COUNT_LOG_S = 5.0                   # bozuk/kayıp mesajlar olay listesine en sık bu aralıkla (HAT-03)
+COUNT_LOG_TEXT = {"bad": "Bozuk mesaj", "lost": "Kayıp mesaj"}
+
+
+def _box_text(value: float | int | None) -> str:
+    """Ayar dosyasındaki değerin giriş kutusundaki yazımı (None boş)."""
+    if value is None:
+        return ""
+    return f"{value:g}"
 
 
 def _stats_text(values_ms) -> str:
@@ -88,7 +111,7 @@ class MainWindow(QMainWindow):
     redrawn = Signal(float)          # her ekran turunun sonunda (tur anı, perf_counter)
 
     def __init__(self, state: PanelState | None = None, reader_options: dict | None = None,
-                 reader_mode: str = READER_THREAD) -> None:
+                 reader_mode: str = READER_THREAD, settings_path: str | Path | None = None) -> None:
         if reader_mode not in (READER_THREAD, READER_BLOCKING):
             raise ValueError(f"Bilinmeyen okuma modu: {reader_mode!r}")
         super().__init__()
@@ -115,6 +138,14 @@ class MainWindow(QMainWindow):
         self._alarms: dict[str, AlarmState] = {name: AlarmState.NO_DATA for name in SENSORS}
         self._known: dict[str, AlarmState] = {name: AlarmState.NORMAL for name in SENSORS}  # son bilinen
         self._alarm_since: dict[str, float | None] = {name: None for name in SENSORS}
+        # Ayar dosyası (ESK-07): None ise hiçbir dosya okunmaz/yazılmaz (testler, araçlar)
+        self.settings_path = Path(settings_path) if settings_path is not None else None
+        self._settings_ready = False          # yükleme bitmeden kaydetme (dosyayı ezmesin)
+        self.recorder: DataRecorder | None = None          # veri kaydı (KAY-01)
+        self._recorder_flushed_at = 0.0
+        self._gap_logged = False                           # "veri gelmiyor" olay listesine yazıldı mı
+        self._logged_counts = {"bad": 0, "lost": 0}        # olay listesine yazılmış toplamlar
+        self._counts_logged_at = float("-inf")
 
         self.connection = ConnectionPanel()
         self.gauges = {name: SensorGauge(info.label, info.unit, GAUGE_DECIMALS[name])
@@ -127,6 +158,8 @@ class MainWindow(QMainWindow):
         self.errors = ErrorPanel()
         self.event_log = EventLog()
         self.measure_panel = MeasurePanel()
+        self.record_button = QPushButton(RECORD_TEXT)
+        self.record_button.clicked.connect(self._toggle_recording)
         self._build_layout()
 
         self._status_label = QLabel()
@@ -151,6 +184,7 @@ class MainWindow(QMainWindow):
         self.timer.start()
         self.loop_lag.start()
         self._show_status(CLOSED)
+        self._load_settings()
 
     def _build_layout(self) -> None:
         left = QVBoxLayout()
@@ -163,9 +197,13 @@ class MainWindow(QMainWindow):
         left_box.setLayout(left)
         left_box.setFixedWidth(LEFT_COLUMN_WIDTH)
         right = QVBoxLayout()
-        for panel in (self.thresholds, self.commands, self.errors, self.measure_panel):
+        for panel in (self.thresholds, self.commands, self.errors):
             right.addWidget(panel)
-        right.addWidget(self.event_log, 1)
+        # Olay listesi ve ölçümler sekmeli: olay listesi sütunun kalan yüksekliğini alır (HAT-03)
+        self.side_tabs = QTabWidget()
+        self.side_tabs.addTab(self.event_log, "Olaylar")
+        self.side_tabs.addTab(self.measure_panel, "Ölçümler")
+        right.addWidget(self.side_tabs, 1)
         right_box = QWidget()
         right_box.setLayout(right)
         right_box.setFixedWidth(RIGHT_COLUMN_WIDTH)
@@ -173,8 +211,11 @@ class MainWindow(QMainWindow):
         body.addWidget(left_box)
         body.addWidget(self.plots, 1)
         body.addWidget(right_box)
+        top = QHBoxLayout()
+        top.addWidget(self.connection, 1)
+        top.addWidget(self.record_button)
         root = QVBoxLayout()
-        root.addWidget(self.connection)
+        root.addLayout(top)
         root.addLayout(body, 1)
         central = QWidget()
         central.setLayout(root)
@@ -243,6 +284,7 @@ class MainWindow(QMainWindow):
         self.timer.stop()
         self.loop_lag.stop()
         self.disconnect()
+        self.stop_recording()                     # kalan satırlar yazılır
         for worker, thread in self._retired:
             stop_worker(worker, thread)
         self._reap_retired()
@@ -260,6 +302,7 @@ class MainWindow(QMainWindow):
         cmd_id = worker.send_command(name, *values) if worker is not None else None
         if cmd_id is None:
             self.commands.show_result("Bağlı değil: komut gönderilemedi", False)
+            self.commands.revert(name)            # kaydırıcı hemen gerçek değere döner
             return None
         self.tracker.sent(cmd_id, name, values, t_sent)
         text = " ".join([name, *(str(v) for v in values)])
@@ -277,6 +320,7 @@ class MainWindow(QMainWindow):
         """Bağlıysa uygulanan kurallar hemen gider; değilse saklanır, bağlanınca hepsi gider."""
         if self._status == CONNECTED:
             self.send_rules(applied)
+        self._save_settings()
 
     def _show_command_result(self, result: CommandResult) -> None:
         self.commands.show_result(result.message, result.ok)
@@ -316,6 +360,7 @@ class MainWindow(QMainWindow):
             self.tracker.clear()                        # onayı artık gelemez; kopma ayrıca sayılır
         if state == CLOSED:
             self.connection.set_connected(False)
+            self._gap_logged = False                    # kapatınca "veri gelmiyor" sayılmaz
 
     @Slot(object)
     def on_hello(self, msg: HelloMsg) -> None:
@@ -331,6 +376,8 @@ class MainWindow(QMainWindow):
         """Yalnız veri deposuna yazar; ekran zamanlayıcıyla güncellenir."""
         if self._from_current_worker():
             self.state.on_data(msg, t_arrival)
+            if self.recorder is not None:
+                self.recorder.add(msg, t_arrival)        # yalnız belleğe; diske toplu yazılır
 
     @Slot(object, float)
     def on_ack(self, msg: AckMsg, t_arrival: float | None = None) -> None:
@@ -359,6 +406,7 @@ class MainWindow(QMainWindow):
     def on_error(self, text: str) -> None:
         if self._from_current_worker():
             self._error_label.setText(text)
+            self.event_log.add(f"Bağlantı hatası: {text}")
 
     @Slot(dict)
     def on_counters(self, counters: dict) -> None:
@@ -369,6 +417,111 @@ class MainWindow(QMainWindow):
     def _on_thresholds(self, values: dict[str, Threshold]) -> None:
         for name, threshold in values.items():
             self.plots.set_threshold(name, threshold.low, threshold.high)
+        self._save_settings()
+
+    # --- Ayar dosyası (ESK-07) ------------------------------------------------------------------
+    def _load_settings(self) -> None:
+        """Kayıtlı eşikleri ve kuralları kutulara yazıp panellerin Uygula'sından geçirir
+        (geçersiz değer panelde reddedilir, hata görünür)."""
+        if self.settings_path is not None:
+            loaded, error = load_settings(self.settings_path)
+            if error:
+                self.event_log.add(error)
+            elif loaded is not None:
+                alarms, rules = loaded
+                for name, threshold in alarms.items():
+                    if name in SENSORS:
+                        self.thresholds.set_texts(name, _box_text(threshold.low), _box_text(threshold.high))
+                for kind, (on, off) in rules.items():
+                    if kind in self.auto_rules.values():
+                        self.auto_rules.set_texts(kind, _box_text(on), _box_text(off))
+                self.thresholds.apply()
+                self.auto_rules.apply()
+                self.event_log.add(f"Ayarlar yüklendi: {self.settings_path.name}")
+        self._settings_ready = True
+
+    def _save_settings(self) -> None:
+        if self.settings_path is None or not self._settings_ready:
+            return
+        try:
+            save_settings(self.settings_path, self.thresholds.values(), self.auto_rules.values())
+        except OSError as exc:
+            self.event_log.add(f"Ayarlar kaydedilemedi: {exc}")
+
+    # --- Veri kaydı (KAY-01) --------------------------------------------------------------------
+    def start_recording(self, path: str | Path) -> bool:
+        """Gelen veriyi CSV'ye kaydetmeye başlar (süren kayıt varsa önce biter)."""
+        self.stop_recording()
+        try:
+            self.recorder = DataRecorder(path)
+        except OSError as exc:
+            self.event_log.add(f"Veri kaydı başlatılamadı: {exc}")
+            return False
+        self._recorder_flushed_at = float("-inf")
+        self.record_button.setText("Kaydı durdur (0 satır)")
+        self.event_log.add(f"Veri kaydı başladı: {path}")
+        return True
+
+    def stop_recording(self) -> None:
+        recorder, self.recorder = self.recorder, None
+        self.record_button.setText(RECORD_TEXT)
+        if recorder is None:
+            return
+        try:
+            recorder.close()
+        except OSError as exc:
+            self.event_log.add(f"Veri kaydı yazılamadı: {exc}")
+            return
+        self.event_log.add(f"Veri kaydı bitti: {recorder.count} satır ({recorder.path.name})")
+
+    def _flush_recording(self, now: float) -> None:
+        """Toplu yazım: en sık RECORD_FLUSH_S'de bir (mesaj başına disk işlemi yok)."""
+        if self.recorder is None or now - self._recorder_flushed_at < RECORD_FLUSH_S:
+            return
+        self._recorder_flushed_at = now
+        try:
+            self.recorder.flush()
+        except OSError as exc:
+            self.event_log.add(f"Veri kaydı yazılamadı, kayıt durdu: {exc}")
+            self.recorder = None
+            self.record_button.setText(RECORD_TEXT)
+            return
+        self.record_button.setText(f"Kaydı durdur ({self.recorder.count} satır)")
+
+    @Slot()
+    def _toggle_recording(self) -> None:
+        if self.recorder is not None:
+            self.stop_recording()
+            return
+        name = f"veri-{datetime.now():%Y%m%d-%H%M%S}.csv"
+        path, _ = QFileDialog.getSaveFileName(self, "Veriyi kaydet", name, "CSV (*.csv)")
+        if path:
+            self.start_recording(path)
+
+    # --- Olay listesi (HAT-03) ------------------------------------------------------------------
+    def _log_data_gap(self, stale: bool) -> None:
+        """Bağlıyken veri kesilince ve yeniden gelince bir kez yazar."""
+        if stale and not self._gap_logged and self._status == CONNECTED:
+            self._gap_logged = True
+            self.event_log.add(f"Veri gelmiyor ({STALE_S:g} sn'dir geçerli mesaj yok)")
+        elif not stale and self._gap_logged:
+            self._gap_logged = False
+            self.event_log.add("Veri yeniden geliyor")
+
+    def _log_counts(self, now: float) -> None:
+        """Bozuk/kayıp mesaj artışlarını en sık COUNT_LOG_S'de bir, toplu satırla yazar."""
+        if now - self._counts_logged_at < COUNT_LOG_S:
+            return
+        counters = self.state.counters
+        logged = False
+        for key, label in COUNT_LOG_TEXT.items():
+            total = counters.get(key, 0)
+            if total > self._logged_counts[key]:
+                self.event_log.add(f"{label}: +{total - self._logged_counts[key]} (toplam {total})")
+                logged = True
+            self._logged_counts[key] = total
+        if logged:
+            self._counts_logged_at = now
 
     # --- Ekran yenileme (zamanlayıcı) -----------------------------------------------------------
     @Slot()
@@ -379,6 +532,7 @@ class MainWindow(QMainWindow):
         last = self.state.last
         if last is not None:
             stale = self.state.last_arrival is None or now - self.state.last_arrival > STALE_S
+            self._log_data_gap(stale)
             self._refresh_sensors(last, stale, now)
             self.actuators.set_state(last.led, last.fan, last.mode)
             self.commands.set_mode(last.mode)
@@ -387,6 +541,8 @@ class MainWindow(QMainWindow):
         for result in self.tracker.expire(now):
             self._show_command_result(result)
         self.errors.set_counters(self.state.counters, self.tracker.unacked)
+        self._log_counts(now)
+        self._flush_recording(now)
         self.frames.tick(now)
         if now - self._measure_text_at >= MEASURE_TEXT_S:
             self._measure_text_at = now
