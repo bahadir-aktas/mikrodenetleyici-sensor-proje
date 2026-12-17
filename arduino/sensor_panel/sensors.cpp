@@ -1,9 +1,38 @@
-// Sensör okuma (docs/protokol.md bölüm 5.1 $D, bölüm 10 mesafe ve kopukluk notları).
+// Sensör okuma, filtreler ve hata kararı (docs/protokol.md 5.1 $D ve $E, bölüm 10).
+//
+// Sıcaklık ve ışık 10 ms'de bir, mesafe 70 ms'de bir örneklenir; $D bunların son filtreli değerini
+// yazar (gönderim hızından bağımsız). Hata kararı tek örneğe dayanmaz:
+// - Sıcaklık: art arda 3 geçersiz örnek (2,0-110,0 dışı) → TEMP_FAIL; art arda 3 geçerli → SENSOR_OK.
+//   Ortalama yalnız geçerli örneklerden; kopma anında 25 ile 0 arasında sahte bir değer görünmez.
+// - Işık: ham değer 1 sn boyunca 0-2 ya da 1021-1023 → LIGHT_FAIL; uç değerden çıkınca SENSOR_OK.
+// - Mesafe: art arda 3 ölçüm yankısız ya da aralık dışı (≈210 ms) → ECHO_TIMEOUT; geçerli ölçümde SENSOR_OK.
+//   Değer son 5 geçerli ölçümün medyanı: tek ölçümlük sıçrama geçmez (ARD-08).
 #include "sensors.h"
+#include "protocol.h"
 
-static int16_t lastDistX10 = NO_VALUE;
+// --- Sıcaklık ---
+static int16_t tempSamples[TEMP_AVG_SAMPLES];
+static uint8_t tempCount = 0;          // tampondaki geçerli örnek sayısı
+static uint8_t tempNext = 0;
+static uint8_t tempStreak = 0;         // duruma aykırı art arda örnek sayısı
+static bool tempFailed = false;
+
+// --- Işık ---
+static int16_t lightPct = NO_VALUE;
+static bool lightExtreme = false;
+static unsigned long lightExtremeSinceMs = 0;
+static bool lightFailed = false;
+
+// --- Mesafe ---
+static int16_t distSamples[DIST_MEDIAN_SAMPLES];
+static uint8_t distCount = 0;
+static uint8_t distNext = 0;
+static uint8_t distStreak = 0;
+static bool distFailed = false;
+
+static unsigned long lastSampleMs = 0;
 static unsigned long lastDistMs = 0;
-static bool distMeasured = false;
+static bool started = false;
 
 void sensorsBegin() {
   pinMode(PIN_TRIG, OUTPUT);
@@ -26,32 +55,117 @@ static int16_t measureDistanceX10() {
   return (int16_t)x10;
 }
 
-void sensorsUpdate(unsigned long nowMs) {
-  if (distMeasured && nowMs - lastDistMs < DIST_PERIOD_MS) return;
-  lastDistMs = nowMs;
-  distMeasured = true;
-  lastDistX10 = measureDistanceX10();
+// Bozuk/düzgün durumunu art arda örnek sayısıyla günceller; durum değiştiyse true.
+static bool confirmState(bool sampleBad, bool &failed, uint8_t &streak) {
+  if (sampleBad != failed) {
+    if (++streak >= FAIL_CONFIRM_SAMPLES) {
+      failed = sampleBad;
+      streak = 0;
+      return true;
+    }
+  } else {
+    streak = 0;
+  }
+  return false;
 }
 
-static int16_t readTempX10() {
+static void sampleTemperature() {
   uint32_t raw = (uint32_t)analogRead(PIN_TEMP);
   int16_t x10 = (int16_t)((raw * VREF_MV + ADC_MAX / 2) / ADC_MAX);   // mV = onda bir °C
-  if (x10 < TEMP_MIN_X10 || x10 > TEMP_MAX_X10) return NO_VALUE;
-  return x10;
+  bool bad = x10 < TEMP_MIN_X10 || x10 > TEMP_MAX_X10;
+  if (!bad) {
+    tempSamples[tempNext] = x10;
+    tempNext = (uint8_t)((tempNext + 1) % TEMP_AVG_SAMPLES);
+    if (tempCount < TEMP_AVG_SAMPLES) tempCount++;
+  }
+  if (confirmState(bad, tempFailed, tempStreak)) {
+    if (tempFailed) {
+      tempCount = 0;                     // düzelince ortalama yeni örneklerle başlasın
+      tempNext = 0;
+      sendEvent(EVENT_TEMP_FAIL, F("TEMP_FAIL"));
+    } else {
+      sendEvent(EVENT_SENSOR_OK, F("SENSOR_OK"));
+    }
+  }
 }
 
-static int16_t readLightPct() {
-  uint32_t raw = (uint32_t)analogRead(PIN_LIGHT);
-  return (int16_t)((raw * 100UL + ADC_MAX / 2) / ADC_MAX);
+static void sampleLight(unsigned long nowMs) {
+  uint16_t raw = (uint16_t)analogRead(PIN_LIGHT);
+  lightPct = (int16_t)(((uint32_t)raw * 100UL + ADC_MAX / 2) / ADC_MAX);
+  bool extreme = raw <= LIGHT_RAW_LOW_MAX || raw >= LIGHT_RAW_HIGH_MIN;
+  if (extreme && !lightExtreme) lightExtremeSinceMs = nowMs;
+  lightExtreme = extreme;
+  bool bad = extreme && nowMs - lightExtremeSinceMs >= LIGHT_FAIL_MS;
+  if (bad != lightFailed) {
+    lightFailed = bad;
+    if (bad) sendEvent(EVENT_LIGHT_FAIL, F("LIGHT_FAIL"));
+    else sendEvent(EVENT_SENSOR_OK, F("SENSOR_OK"));
+  }
+}
+
+static void sampleDistance() {
+  int16_t x10 = measureDistanceX10();
+  bool bad = x10 == NO_VALUE;
+  if (!bad) {
+    distSamples[distNext] = x10;
+    distNext = (uint8_t)((distNext + 1) % DIST_MEDIAN_SAMPLES);
+    if (distCount < DIST_MEDIAN_SAMPLES) distCount++;
+  }
+  // Düzelme tek geçerli ölçümle (yankı geldiyse sensör bağlı); bozulma art arda 3 ölçümle.
+  if (distFailed && !bad) {
+    distFailed = false;
+    distStreak = 0;
+    sendEvent(EVENT_SENSOR_OK, F("SENSOR_OK"));
+  } else if (confirmState(bad, distFailed, distStreak) && distFailed) {
+    distCount = 0;
+    distNext = 0;
+    sendEvent(EVENT_ECHO_TIMEOUT, F("ECHO_TIMEOUT"));
+  }
+}
+
+void sensorsUpdate(unsigned long nowMs) {
+  if (!started || nowMs - lastSampleMs >= SAMPLE_PERIOD_MS) {
+    lastSampleMs = nowMs;
+    sampleTemperature();
+    sampleLight(nowMs);
+  }
+  if (!started || nowMs - lastDistMs >= DIST_PERIOD_MS) {
+    lastDistMs = nowMs;
+    sampleDistance();
+  }
+  started = true;
+}
+
+static int16_t averageTemp() {
+  if (tempFailed || tempCount == 0) return NO_VALUE;
+  int32_t sum = 0;
+  for (uint8_t i = 0; i < tempCount; i++) sum += tempSamples[i];
+  return (int16_t)((sum + tempCount / 2) / tempCount);
+}
+
+static int16_t medianDistance() {
+  if (distFailed || distCount == 0) return NO_VALUE;
+  int16_t sorted[DIST_MEDIAN_SAMPLES];
+  for (uint8_t i = 0; i < distCount; i++) {           // ekleme sıralaması (en çok 5 öğe)
+    int16_t v = distSamples[i];
+    uint8_t j = i;
+    while (j > 0 && sorted[j - 1] > v) {
+      sorted[j] = sorted[j - 1];
+      j--;
+    }
+    sorted[j] = v;
+  }
+  return sorted[distCount / 2];
 }
 
 SensorReadings sensorsRead() {
   SensorReadings r;
-  r.tempX10 = readTempX10();
-  r.lightPct = readLightPct();
-  r.distX10 = distMeasured ? lastDistX10 : NO_VALUE;
+  r.tempX10 = averageTemp();
+  r.lightPct = lightFailed ? NO_VALUE : lightPct;
+  r.distX10 = medianDistance();
   r.errorMask = 0;
   if (r.tempX10 == NO_VALUE) r.errorMask |= MASK_TEMP;
+  if (lightFailed) r.errorMask |= MASK_LIGHT;
   if (r.distX10 == NO_VALUE) r.errorMask |= MASK_DIST;
   return r;
 }

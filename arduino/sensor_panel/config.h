@@ -29,6 +29,21 @@ const unsigned long ECHO_TIMEOUT_US = 25000;   // pulseIn zaman aşımı (≈4,3
 const unsigned long TRIG_PULSE_US = 10;        // HC-SR04 tetik darbesi
 const unsigned long FAILSAFE_MS = 3000;        // güvenli duruma geçiş (protokol 6)
 
+// --- Örnekleme, filtreler ve hata kararı (protokol 10, ARD-07, ARD-08) ---
+const unsigned long SAMPLE_PERIOD_MS = 10;     // sıcaklık ve ışık örnekleme aralığı (en yüksek RATE 100 Hz)
+const uint8_t TEMP_AVG_SAMPLES = 8;            // sıcaklık hareketli ortalaması (80 ms)
+const uint8_t DIST_MEDIAN_SAMPLES = 5;         // mesafe medyanı (5 ölçüm)
+const uint8_t FAIL_CONFIRM_SAMPLES = 3;        // art arda bu kadar kötü örnek → hata; iyi örnek → düzeldi
+const uint16_t LIGHT_RAW_LOW_MAX = 2;          // ham 0-2: LDR kablosu kopuk
+const uint16_t LIGHT_RAW_HIGH_MIN = 1021;      // ham 1021-1023: bölücü direnci kopuk
+const unsigned long LIGHT_FAIL_MS = 1000;      // uç değer bu kadar sürerse LIGHT_FAIL
+
+// --- Olay kodları ($E, protokol 5.1) ---
+const uint8_t EVENT_TEMP_FAIL = 10;
+const uint8_t EVENT_LIGHT_FAIL = 11;
+const uint8_t EVENT_ECHO_TIMEOUT = 12;
+const uint8_t EVENT_SENSOR_OK = 19;
+
 // --- Ölçüm dönüşümleri ---
 const uint16_t ADC_MAX = 1023;
 const uint16_t VREF_MV = 5000;                 // LM35: 10 mV/°C → onda bir °C = mV

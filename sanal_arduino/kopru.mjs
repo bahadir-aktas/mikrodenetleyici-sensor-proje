@@ -9,7 +9,8 @@
 // Seri porta yeni bağlantı gelince işlemci baştan başlar (gerçek kartta port açılınca reset);
 // program BOOT_DELAY_MS sonra çalışmaya başlar (önyükleyici beklemesi).
 // Kontrol istekleri: {"sorgu":"pinler"} → pin durumları ve benzetim saati;
-//   {"a0_volt":0.25}, {"a1_volt":3.1}, {"a2_volt":2.5}, {"mesafe_cm":50}, {"yanki":false} → {"tamam":true}.
+//   {"a0_volt":0.25}, {"a1_volt":3.1}, {"a2_volt":2.5}, {"mesafe_cm":50}, {"yanki":false},
+//   {"mesafe_sicrama_cm":300} (yalnız bir sonraki ölçüm) → {"tamam":true}.
 // Pin planı: docs/baglam-paketi.md bölüm 3.
 
 import { readFileSync } from 'node:fs';
@@ -46,7 +47,8 @@ const BOOT_DELAY_MS = 300;
 
 // Sensör senaryosu: yeniden başlamada korunur (kart resetlenince sensörler aynı kalır).
 // Varsayılanlar: 25 °C (LM35 0,25 V), orta ışık (2,5 V), 100 cm, yankı var.
-const sensors = { a0_volt: 0.25, a1_volt: 2.5, a2_volt: 2.5, mesafe_cm: 100, yanki: true };
+// mesafe_sicrama_cm: yalnız bir sonraki ölçümde kullanılır, sonra silinir (tek örnekli sıçrama, filtre testi).
+const sensors = { a0_volt: 0.25, a1_volt: 2.5, a2_volt: 2.5, mesafe_cm: 100, yanki: true, mesafe_sicrama_cm: null };
 
 function parseArgs(argv) {
   const args = { hex: null, seri: DEFAULT_SERIAL_PORT, kontrol: DEFAULT_CONTROL_PORT };
@@ -116,7 +118,9 @@ function attachUltrasonic(m) {
   m.portD.addListener(() => {
     const trigHigh = m.portD.pinState(TRIG_BIT) === PinState.High;
     if (trigWasHigh && !trigHigh && sensors.yanki) {
-      const pulseCycles = Math.round(sensors.mesafe_cm * US_PER_CM * CYCLES_PER_US);
+      const distanceCm = sensors.mesafe_sicrama_cm ?? sensors.mesafe_cm;
+      sensors.mesafe_sicrama_cm = null;
+      const pulseCycles = Math.round(distanceCm * US_PER_CM * CYCLES_PER_US);
       m.cpu.addClockEvent(() => {
         m.portB.setPin(ECHO_BIT, true);
         m.cpu.addClockEvent(() => m.portB.setPin(ECHO_BIT, false), pulseCycles);
@@ -213,8 +217,8 @@ function applySensorSettings(message) {
     if (!(key in sensors)) throw new Error(`bilinmeyen istek: ${key}`);
     if (key === 'yanki') {
       if (typeof value !== 'boolean') throw new Error('yanki true/false olmalı');
-    } else if (key === 'mesafe_cm') {
-      if (!(typeof value === 'number' && value > 0)) throw new Error('mesafe_cm pozitif sayı olmalı');
+    } else if (key === 'mesafe_cm' || key === 'mesafe_sicrama_cm') {
+      if (!(typeof value === 'number' && value > 0)) throw new Error(`${key} pozitif sayı olmalı`);
     } else if (!(typeof value === 'number' && value >= 0 && value <= MAX_VOLT)) {
       throw new Error(`${key} 0–${MAX_VOLT} V arasında olmalı`);
     }

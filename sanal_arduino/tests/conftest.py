@@ -12,6 +12,17 @@ from sanal import VirtualArduino  # noqa: E402
 EXAMPLES = SANAL_DIR / "ornekler"
 
 
+@pytest.fixture(scope="module")
+def firmware(tmp_path_factory: pytest.TempPathFactory):
+    """Ana Arduino kodu (arduino/sensor_panel) sanal Uno'da; test modülü boyunca tek köprü."""
+    from firmware_yardimci import SKETCH_DIR
+
+    device = VirtualArduino(SKETCH_DIR, build_dir=tmp_path_factory.mktemp("sensor_panel"))
+    device.start()
+    yield device
+    device.close()
+
+
 @pytest.fixture
 def run_example(tmp_path: Path):
     """Örnek programı derleyip sanal Arduino'da başlatır; test bitince kapatır."""

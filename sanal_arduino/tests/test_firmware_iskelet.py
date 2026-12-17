@@ -5,27 +5,18 @@ Kod her test modülünde bir kez derlenir; seri porta her yeni bağlanışta san
 """
 from __future__ import annotations
 
-import sys
 import time
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-import serial
 
+from firmware_yardimci import SKETCH_DIR, open_port, read_messages, reset_sensors
 from sanal import VirtualArduino
 
-REPO = Path(__file__).resolve().parents[2]
-SKETCH_DIR = REPO / "arduino" / "sensor_panel"
-sys.path.insert(0, str(REPO / "pc" / "tests"))
-sys.path.insert(0, str(REPO / "tools"))
-
-from derle import compile_sketch  # noqa: E402
-from panel.protocol import DataMsg, HelloMsg, PingReply, ProtocolError, build_ping, encode, parse_line  # noqa: E402
+from derle import compile_sketch  # noqa: E402  (yol firmware_yardimci'de eklenir)
+from panel.protocol import DataMsg, HelloMsg, PingReply, ProtocolError, build_ping, encode  # noqa: E402
 from sozlesme import run_contract  # noqa: E402
 
-BAUD = 115200
-READ_TIMEOUT_S = 0.5
 HELLO_TIMEOUT_S = 3.0
 FIRMWARE_VERSION = "0.1.0"
 UNO_RAM_BYTES = 2048
@@ -35,34 +26,11 @@ RATE_HZ = 20
 RATE_TOLERANCE = 0.02
 
 
-@pytest.fixture(scope="module")
-def arduino(tmp_path_factory: pytest.TempPathFactory) -> Iterator[VirtualArduino]:
-    """Ana Arduino kodu sanal Uno'da (modül boyunca tek köprü)."""
-    device = VirtualArduino(SKETCH_DIR, build_dir=tmp_path_factory.mktemp("sensor_panel"))
-    device.start()
-    yield device
-    device.close()
-
-
-def open_port(device: VirtualArduino) -> serial.SerialBase:
-    """Sanal kartın seri portu (gerçek kartla aynı pySerial yolu)."""
-    return serial.serial_for_url(device.serial_url, baudrate=BAUD, timeout=READ_TIMEOUT_S)
-
-
-def read_messages(port: serial.SerialBase, seconds: float) -> list[tuple[str, object]]:
-    """Belirtilen süre boyunca gelen satırları (ham satır, çözülmüş mesaj ya da hata) toplar."""
-    out: list[tuple[str, object]] = []
-    deadline = time.perf_counter() + seconds
-    while time.perf_counter() < deadline:
-        raw = port.readline()
-        if not raw:
-            continue
-        line = raw.decode("ascii", errors="replace").strip()
-        try:
-            out.append((line, parse_line(line)))
-        except ProtocolError as exc:
-            out.append((line, exc))
-    return out
+@pytest.fixture
+def arduino(firmware: VirtualArduino) -> VirtualArduino:
+    """Modülün sanal kartı, sensör senaryosu varsayılanda."""
+    reset_sensors(firmware)
+    return firmware
 
 
 def test_firmware_compiles_clean_and_small(tmp_path: Path) -> None:

@@ -119,6 +119,21 @@ def test_5_ultrasonic_echo(run_example) -> None:
         read_until(port, "ECHO=", lambda s: int(s.split("=")[1]) == 0)
 
 
+def test_8_one_shot_distance_spike(run_example) -> None:
+    """mesafe_sicrama_cm yalnız bir sonraki ölçümü değiştirir (filtre testi için tek örnekli sıçrama)."""
+    arduino = run_example("yanki_olc")
+    base_us, spike_us = 100 * 58, 50 * 58
+    arduino.send_control({"mesafe_cm": 100, "yanki": True})
+    with open_serial(arduino) as port:
+        read_until(port, "ECHO=", lambda s: abs(int(s.split("=")[1]) - base_us) <= base_us * 0.05)
+        arduino.send_control({"mesafe_sicrama_cm": 50})
+        values = [int(read_until(port, "ECHO=", lambda s: True).split("=")[1]) for _ in range(8)]
+    spikes = [v for v in values if abs(v - spike_us) <= spike_us * 0.05]
+    normal = [v for v in values if abs(v - base_us) <= base_us * 0.05]
+    assert len(spikes) == 1, values
+    assert len(normal) == len(values) - 1, values
+
+
 def test_7_bootloader_delay_after_connect(run_example) -> None:
     """Bağlanınca kart hemen çalışmaz (gerçek Uno'da önyükleyici beklemesi): ilk baytlar, pySerial'ın
     açılışta giriş tamponunu boşaltmasından sonra gelir; yoksa açılış satırı ($H) kaybolabilir."""
@@ -133,7 +148,7 @@ def test_7_bootloader_delay_after_connect(run_example) -> None:
 def test_invalid_control_requests_rejected(run_example) -> None:
     """Geçersiz senaryo istekleri sessizce yutulmaz, hata olarak döner."""
     arduino = run_example("blink_seri")
-    for bad in ({"a0_volt": 7}, {"mesafe_cm": -1}, {"yanki": "evet"}, {"bilinmeyen": 1}):
+    for bad in ({"a0_volt": 7}, {"mesafe_cm": -1}, {"yanki": "evet"}, {"bilinmeyen": 1}, {"mesafe_sicrama_cm": 0}):
         with pytest.raises(VirtualArduinoError):
             arduino.send_control(bad)
 

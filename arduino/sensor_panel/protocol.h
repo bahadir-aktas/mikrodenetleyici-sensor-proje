@@ -16,6 +16,7 @@ public:
   void addInt(int16_t value);          // tam sayı; NO_VALUE → boş alan
   void addChar(char value);
   void addText(const char *text);      // komut adı gibi RAM'deki metin
+  void addText(const __FlashStringHelper *text);   // F("...") ile program belleğindeki sabit metin
   void send();                         // "$" + gövde + "*" + 2 hane kod + "\n"
 
 private:
@@ -25,6 +26,9 @@ private:
   char body_[OUT_MAX_LEN + 1];
   uint8_t length_ = 0;
 };
+
+// $E,<kod>,<ad> (bir durum değişince bir kez; protokol 5.1).
+void sendEvent(uint8_t code, const __FlashStringHelper *name);
 
 // Gelen baytları her loop() turunda alır; '\n' gelince satırı verir (bekleyen döngü yok).
 enum class LineStatus : uint8_t { NONE, READY, TOO_LONG };

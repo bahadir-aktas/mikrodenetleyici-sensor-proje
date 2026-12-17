@@ -81,6 +81,20 @@ void LineBuilder::addText(const char *text) {
   while (*text) put(*text++);
 }
 
+void LineBuilder::addText(const __FlashStringHelper *text) {
+  separator();
+  const char *p = reinterpret_cast<const char *>(text);
+  for (char c = (char)pgm_read_byte(p); c != '\0'; c = (char)pgm_read_byte(++p)) put(c);
+}
+
+void sendEvent(uint8_t code, const __FlashStringHelper *name) {
+  LineBuilder out;
+  out.begin('E');
+  out.addUInt(code);
+  out.addText(name);
+  out.send();
+}
+
 void LineBuilder::send() {
   uint8_t sum = checksumOf(body_, length_);
   Serial.write('$');
