@@ -37,10 +37,11 @@ static void sendData() {
   out.send();
 }
 
-// Gelen baytlar: o an tamponda ne varsa alınır, satır tamamlanınca işlenir.
+// Gelen baytlar: o an tamponda ne varsa (önce çekirdekten halkaya) alınır, satır tamamlanınca işlenir.
 static void pollSerial() {
-  while (Serial.available() > 0) {
-    LineStatus status = reader.feed((char)Serial.read());
+  rxPump();
+  while (rxAvailable()) {
+    LineStatus status = reader.feed(rxRead());
     if (status == LineStatus::READY) handleLine(reader.line());
     else if (status == LineStatus::TOO_LONG) handleTooLong(reader.line());
   }

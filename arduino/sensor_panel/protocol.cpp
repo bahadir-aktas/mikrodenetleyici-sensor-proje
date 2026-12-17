@@ -94,14 +94,46 @@ void sendEvent(uint8_t code, const __FlashStringHelper *name) {
   out.send();
 }
 
+// --- Gelen bayt halkası ---
+
+static char rxRing[RX_BUFFER_SIZE];
+static uint8_t rxHead = 0;                         // yazılacak yer
+static uint8_t rxTail = 0;                         // okunacak yer
+static_assert((RX_BUFFER_SIZE & (RX_BUFFER_SIZE - 1)) == 0, "RX_BUFFER_SIZE 2'nin kuvveti olmalı");
+
+void rxPump() {
+  while (Serial.available() > 0) {
+    uint8_t next = (uint8_t)((rxHead + 1) & (RX_BUFFER_SIZE - 1));
+    if (next == rxTail) return;                    // halka dolu: kalanlar çekirdek tamponunda bekler
+    rxRing[rxHead] = (char)Serial.read();
+    rxHead = next;
+  }
+}
+
+bool rxAvailable() {
+  return rxHead != rxTail;
+}
+
+char rxRead() {
+  char c = rxRing[rxTail];
+  rxTail = (uint8_t)((rxTail + 1) & (RX_BUFFER_SIZE - 1));
+  return c;
+}
+
+// Gönderim tamponu doluysa Serial.write bekler; beklerken gelen baytlar halkaya alınır.
+static void writeByte(uint8_t b) {
+  while (Serial.availableForWrite() == 0) rxPump();
+  Serial.write(b);
+}
+
 void LineBuilder::send() {
   uint8_t sum = checksumOf(body_, length_);
-  Serial.write('$');
-  Serial.write((const uint8_t *)body_, length_);
-  Serial.write('*');
-  Serial.write(hexDigit(sum >> 4));
-  Serial.write(hexDigit(sum & 0x0F));
-  Serial.write('\n');
+  writeByte('$');
+  for (uint8_t i = 0; i < length_; i++) writeByte((uint8_t)body_[i]);
+  writeByte('*');
+  writeByte(hexDigit(sum >> 4));
+  writeByte(hexDigit(sum & 0x0F));
+  writeByte('\n');
 }
 
 // --- LineReader ---
@@ -114,6 +146,10 @@ LineStatus LineReader::feed(char c) {
     length_ = 0;
     overflow_ = false;
     return tooLong ? LineStatus::TOO_LONG : LineStatus::READY;
+  }
+  if (c == '$') {                                  // yeni mesaj başı: önündeki çöp atılır, uzunluk
+    length_ = 0;                                   // buradan sayılır (bilgisayar ve sahte Arduino gibi)
+    overflow_ = false;
   }
   if (length_ < CMD_MAX_LEN) {
     buffer_[length_++] = c;
@@ -162,6 +198,20 @@ bool parseDigits(const char *text, uint32_t &value) {
     if (v < DIGITS_SATURATE) v = v * 10 + (uint32_t)(*text - '0');
   }
   value = v < DIGITS_SATURATE ? v : DIGITS_SATURATE;
+  return true;
+}
+
+bool parseUInt32(const char *text, uint32_t &value) {
+  if (*text == '\0') return false;
+  const uint32_t limitDiv10 = 429496729UL;           // 4294967295 / 10
+  uint32_t v = 0;
+  for (; *text; text++) {
+    if (*text < '0' || *text > '9') return false;
+    uint8_t digit = (uint8_t)(*text - '0');
+    if (v > limitDiv10 || (v == limitDiv10 && digit > 5)) return false;   // taşar
+    v = v * 10 + digit;
+  }
+  value = v;
   return true;
 }
 

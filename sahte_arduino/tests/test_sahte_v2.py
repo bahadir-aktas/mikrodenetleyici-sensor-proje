@@ -273,6 +273,45 @@ def test_regular_pings_prevent_failsafe(connect) -> None:
             assert not isinstance(msg, EventMsg), msg
 
 
+@pytest.mark.parametrize("ping_id", [65535, 65536, 1_000_000, 4_294_967_295])
+def test_ping_id_full_uint32_range(connect, ping_id) -> None:
+    """Bulgu (Faz 7 incelemesi): bilgisayar ping numarasını 0..4294967295 kullanır ve yeniden
+    bağlanınca sıfırlamaz; uzun ölçümde 65535'i aşar. Cevap aynı numarayla gelmeli."""
+    client = connect()
+    client.send(build_ping(ping_id))
+    reply = client.wait_for(PingReply)
+    assert reply.ping_id == ping_id
+
+
+def test_ping_id_above_uint32_ignored(connect) -> None:
+    """4294967296 aralık dışı: cevap yok (bozuk satır gibi); sonraki ping cevaplanır."""
+    client = connect()
+    client.send(f"$P,4294967296*{checksum('P,4294967296')}")
+    client.send(build_ping(7))
+    assert client.wait_for(PingReply).ping_id == 7
+    assert not any(isinstance(m, PingReply) and m.ping_id != 7 for m in client.seen)
+
+
+def test_large_ping_ids_prevent_failsafe(connect) -> None:
+    """65535'ten büyük numaralı ping'ler de kalp atışı sayılır: güvenli duruma geçilmez."""
+    client = connect()
+    for i in range(8):                           # 4 sn boyunca 0,5 sn'de bir ping
+        client.send(build_ping(70_000 + i))
+        deadline = time.perf_counter() + 0.5
+        while time.perf_counter() < deadline:
+            msg = client.read_msg()
+            assert not isinstance(msg, EventMsg), msg
+
+
+def test_garbage_before_dollar_not_counted_in_length(connect) -> None:
+    """Uzunluk sınırı (48) son '$'dan itibaren: önündeki çöp komutu "çok uzun" yapmaz."""
+    client = connect()
+    body = "C,9,LED,10"
+    line = "x" * 40 + f"${body}*{checksum(body)}"
+    assert len(line) > 48
+    assert client.raw_command_ack(line) == AckMsg(9, True)
+
+
 def test_failsafe_events_queued_under_board_lock(monkeypatch) -> None:
     """$E,20 / $E,21 durum değişimiyle aynı kilit içinde kuyruğa girer: iki iş parçacığı
     (veri turu ve gelen satır) yarışsa da olaylar bilgisayara durum sırasıyla ulaşır."""

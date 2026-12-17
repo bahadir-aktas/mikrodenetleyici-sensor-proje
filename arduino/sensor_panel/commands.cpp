@@ -124,7 +124,8 @@ static void handleCommand(const IncomingLine &in, uint16_t readableId) {
 // $P,<numara> → hemen $P,<numara>,<millis> ($D ile aynı millis() saati: veri yaşı OLC-05).
 static void handlePing(const IncomingLine &in) {
   uint32_t id;
-  if (in.count != 2 || !parseDigits(in.fields[1], id) || id > CMD_ID_MAX) return;
+  // Ping numarası komut numarasından geniş: 0..4294967295 (bilgisayar sıfırlamadan sayar; protokol 5.2)
+  if (in.count != 2 || !parseUInt32(in.fields[1], id)) return;
   noteValidMessage(millis());
   LineBuilder out;
   out.begin('P');

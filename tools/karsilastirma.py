@@ -34,6 +34,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from panel import csvio  # noqa: E402
 from panel.measure import PingMeter, SeriesLog, summarize  # noqa: E402
 from panel.ui.main_window import READER_BLOCKING, READER_THREAD, MainWindow  # noqa: E402
+from panel.ui.panels import RATE_CHOICES  # noqa: E402
 from sahte_arduino import FakeArduino  # noqa: E402
 
 MODES = (READER_THREAD, READER_BLOCKING)
@@ -189,6 +190,9 @@ def run_comparison(seconds: float = DEFAULT_SECONDS, rate_hz: int = DEFAULT_RATE
     if seconds < MIN_SECONDS:
         raise ValueError(f"Süre en az {MIN_SECONDS:g} sn olmalı (FPS saniyede bir örneklenir)")
     check_source(source)
+    if source == "sanal" and rate_hz not in RATE_CHOICES:
+        raise ValueError(f"Sanal kartta hız arayüzden seçilir; seçenekler: "
+                         f"{', '.join(map(str, RATE_CHOICES))} (verilen {rate_hz})")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     results = {mode: run_mode(mode, seconds, rate_hz, out_dir, source) for mode in MODES}

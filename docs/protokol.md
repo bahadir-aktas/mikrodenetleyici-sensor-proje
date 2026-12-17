@@ -183,6 +183,7 @@ Komut numarası 1'den başlar, her komutta 1 artar (65535'ten sonra yeniden 1). 
 
 #### `$P`: Ping
 Biçim: `$P,<ping numarası>*KOD` → örnek `$P,42*7A`
+Ping numarası 0–4294967295 arasındadır; bilgisayar her ping'te 1 artırır, yeniden bağlanınca sıfırlamaz (komut numarasından farklı olarak 65535'te başa dönmez). Arduino aralığın tamamını kabul eder ve numarayı aynen geri yollar; aralık dışı numaralı ping bozuk satır gibi cevapsız kalır.
 Bilgisayar, ölçüm yapmadığı zamanlarda bile **en az saniyede bir** ping (ya da herhangi bir komut) gönderir. Arduino böylece bilgisayarın hâlâ bağlı olduğunu anlar; 3 saniye hiçbir şey gelmezse güvenli duruma geçer.
 
 ## 6. Zamanlama kuralları
@@ -279,3 +280,4 @@ uint8_t checksum(const char *body) {      // '$' ile '*' arası
 | 1 (taslak) | 2026-12-06 | İlk sürüm | ☐ ☐ ☐ |
 | 1 (taslak, anlatım) | 2026-12-06 | Anlatım sadeleştirildi, sözlük, örnekli açıklamalar ve doğrulama kodları tam örnek akış eklendi. Kurallar değişmedi | — |
 | 1 (taslak, düzeltme) | 2026-12-06 | Gözden geçirme sonrası: mesafe 70 ms'de bir ölçülür, veri mesajı son değeri tekrarlar; sıcaklık geçerli aralığı 2,0–110,0; sıcaklık/ışık kopukluk ölçütleri; yalnız aktif buzzer; `THR` kurala aykırıysa ret kodu 5; otomatiğe geçişte ve güvenli durumdan çıkışta davranış; üç numara türüne ayrı ad (sensör hata maskesi, ret kodu, olay kodu); bozuk komut istisnası. Mesaj biçimi ve örnekler değişmedi | — |
+| 1 (açıklama) | 2026-12-17 | Ping numarasının aralığı yazıldı (0–4294967295, 5.2): bilgisayar ve sahte Arduino zaten böyle çalışıyordu; Arduino kodu 65535'te kesiyordu, düzeltildi. Mesaj biçimi değişmedi | — |

@@ -57,3 +57,11 @@ def test_unknown_source_rejected(tmp_path) -> None:
     import pytest
     with pytest.raises(ValueError):
         run_comparison(seconds=3.0, rate_hz=20, out_dir=tmp_path, source="gercek")
+
+
+def test_virtual_source_rejects_rate_not_in_choices(qtbot, tmp_path) -> None:
+    """İnceleme bulgusu: sanal kartın hızı arayüzden seçilir (10/20/50/100); başka hız anlaşılır
+    hatayla, kart başlatılmadan reddedilir (önceden 'ValueError: 30 is not in list')."""
+    import pytest
+    with pytest.raises(ValueError, match="10, 20, 50, 100"):
+        run_comparison(seconds=3.0, rate_hz=30, out_dir=tmp_path, source="sanal")

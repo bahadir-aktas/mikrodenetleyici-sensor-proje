@@ -17,8 +17,10 @@ static unsigned long periodUs = 1000000UL / DEFAULT_RATE_HZ;
 void actuatorsBegin(unsigned long nowMs) {
   pinMode(PIN_LED, OUTPUT);
   pinMode(PIN_FAN_PWM, OUTPUT);
-  pinMode(PIN_FAN_DIR, OUTPUT);
-  digitalWrite(PIN_FAN_DIR, LOW);
+  if (FAN_DRIVER_L9110) {
+    pinMode(PIN_FAN_DIR, OUTPUT);
+    digitalWrite(PIN_FAN_DIR, LOW);
+  }
   setLed(0);
   setFan(0);
   mode = MODE_MANUAL;

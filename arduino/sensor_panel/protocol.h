@@ -27,6 +27,13 @@ private:
   uint8_t length_ = 0;
 };
 
+// Gelen bayt halkası. Uno'nun alma tamponu 63 bayt; kart beklerken (yankı ölçümü en çok 25 ms,
+// dolu gönderim tamponu) 115200 baud'da ≈5,5 ms'de dolar ve fazlası kaybolur. Her bekleme döngüsü
+// rxPump() çağırır; loop() baytları rxRead() ile buradan alır.
+void rxPump();
+bool rxAvailable();
+char rxRead();
+
 // $E,<kod>,<ad> (bir durum değişince bir kez; protokol 5.1).
 void sendEvent(uint8_t code, const __FlashStringHelper *name);
 
@@ -61,6 +68,9 @@ bool splitLine(char *line, IncomingLine &out);
 // (aralık denetimi çağıranda: "300" ile "99999999999" ikisi de "aralık dışı" olsun).
 const uint32_t DIGITS_SATURATE = 1000000UL;
 bool parseDigits(const char *text, uint32_t &value);
+
+// Ping numarası gibi tam uint32 değer: yalnız rakam, 0..4294967295; aşarsa false (doymaz).
+bool parseUInt32(const char *text, uint32_t &value);
 
 // "30.5" → 30500 (binde bir). Biçim: rakamlar, isteğe bağlı '.' ve en az bir rakam (bilgisayardaki
 // _FLOAT_RE ile aynı). Üçüncü haneden sonraki ondalıklar atılır; tam kısım DIGITS_SATURATE'te durur.

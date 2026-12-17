@@ -40,15 +40,35 @@ void sensorsBegin() {
   pinMode(PIN_ECHO, INPUT);
 }
 
-// Tek mesafe ölçümü: en çok ECHO_TIMEOUT_US bekler (zaman aşımında 0 döner).
-// pulseIn değil pulseInLong: pulseIn süreyi döngü sayarak ölçer, araya giren kesmeler (seri gönderim,
-// millis zamanlayıcısı) sayımı kısaltır ve mesafe %4'e kadar kısa çıkıyordu. pulseInLong micros() ile
-// ölçer (4 µs çözünürlük ≈ 0,07 cm); kesmelerden etkilenmez.
+// ECHO pininin `level`'den çıkmasını bekler; `start`'tan beri ECHO_TIMEOUT_US geçerse false.
+static bool waitEchoLeaves(uint8_t level, unsigned long start) {
+  while (digitalRead(PIN_ECHO) == level) {
+    rxPump();                                      // beklerken gelen baytlar kaybolmasın
+    if (micros() - start >= ECHO_TIMEOUT_US) return false;
+  }
+  return true;
+}
+
+// Yankı darbesinin süresi (µs); zaman aşımında 0. pulseInLong(PIN_ECHO, HIGH, ECHO_TIMEOUT_US) ile
+// aynı mantık (önceki darbe bitsin → yükselen kenar → düşen kenar, süre micros() ile; pulseIn gibi
+// döngü sayarak ölçmez, kesmeler sonucu kısaltmaz: kararlar.md 2026-12-17 20:49), ama beklerken
+// rxPump() çağırır: en çok 25 ms'lik beklemede Uno'nun 63 baytlık alma tamponu taşmaz
+// (Faz 7 incelemesi bulgu 3). Döngü turu birkaç µs: çözünürlük ≈0,1–0,2 cm.
+static unsigned long echoPulseUs() {
+  const unsigned long start = micros();
+  if (!waitEchoLeaves(HIGH, start)) return 0;
+  if (!waitEchoLeaves(LOW, start)) return 0;
+  const unsigned long rise = micros();
+  if (!waitEchoLeaves(HIGH, start)) return 0;
+  return micros() - rise;
+}
+
+// Tek mesafe ölçümü: en çok ECHO_TIMEOUT_US bekler (zaman aşımında NO_VALUE).
 static int16_t measureDistanceX10() {
   digitalWrite(PIN_TRIG, HIGH);
   delayMicroseconds(TRIG_PULSE_US);
   digitalWrite(PIN_TRIG, LOW);
-  unsigned long echoUs = pulseInLong(PIN_ECHO, HIGH, ECHO_TIMEOUT_US);
+  unsigned long echoUs = echoPulseUs();
   if (echoUs == 0) return NO_VALUE;
   uint32_t x10 = (echoUs * 100UL + ECHO_US_PER_CM_X10 / 2) / ECHO_US_PER_CM_X10;  // µs → onda bir cm
   if (x10 < (uint32_t)DIST_MIN_X10 || x10 > (uint32_t)DIST_MAX_X10) return NO_VALUE;

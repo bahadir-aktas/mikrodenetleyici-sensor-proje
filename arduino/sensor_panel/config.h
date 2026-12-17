@@ -12,6 +12,9 @@
 const unsigned long SERIAL_BAUD = 115200;
 const uint8_t CMD_MAX_LEN = 48;        // bilgisayardan gelen en uzun satır ('\n' hariç)
 const uint8_t OUT_MAX_LEN = 80;        // Arduino'nun gönderdiği en uzun satır
+// Gelen baytlar için kendi tamponumuz (Uno çekirdeğinin alma tamponu yalnız 63 bayt; bağlanınca
+// gelen THR + THR + RATE + ping ≈84 bayt). Bekleyen döngüler baytları buraya aktarır (rxPump).
+const uint8_t RX_BUFFER_SIZE = 128;    // 2'nin kuvveti olmalı (halka indeksi maskeyle)
 
 // --- Pinler ---
 const uint8_t PIN_TEMP = A0;           // LM35 (A0-GND arası 100 kΩ)
@@ -21,6 +24,9 @@ const uint8_t PIN_ECHO = 8;            // HC-SR04 ECHO
 const uint8_t PIN_LED = 6;             // ana LED (PWM)
 const uint8_t PIN_FAN_PWM = 5;         // fan: MOSFET SIG ya da L9110 INA (PWM)
 const uint8_t PIN_FAN_DIR = 4;         // L9110 INB: sürekli LOW
+// Fan sürücüsü (baglam-paketi bölüm 3): true = seçenek 2 L9110 (D5 INA + D4 INB LOW; sipariş edilen),
+// false = seçenek 1 MOSFET modülü (yalnız D5 SIG; D4 kullanılmaz, giriş olarak bırakılır).
+const bool FAN_DRIVER_L9110 = true;
 
 // --- Zamanlama ---
 const uint8_t DEFAULT_RATE_HZ = 20;            // açılış veri hızı (protokol 7)

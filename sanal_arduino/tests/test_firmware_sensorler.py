@@ -58,7 +58,11 @@ def test_temperature_never_shows_intermediate_value_on_disconnect(arduino: Virtu
         read_messages(port, WARMUP_S)
         arduino.send_control({"a0_volt": 0.0})
         failed = read_messages(port, 1.0)
-    temps = [m.temp for m in data_of(failed) if m.temp is not None]
+    data = data_of(failed)
+    temps = [m.temp for m in data if m.temp is not None]
+    # temps boş olabilir (hata ≈30 ms'de ilan edilir); boş listede all() geçeceği için testin
+    # bir şey gördüğü ayrıca denetlenir: veri aktı ve sıcaklık sonunda boş (hata) gösterildi.
+    assert len(data) >= 10 and data[-1].temp is None, data[-3:]
     assert all(abs(t - 25.0) <= 0.5 for t in temps), temps
 
 
@@ -139,6 +143,7 @@ def test_single_distance_spike_filtered(arduino: VirtualArduino) -> None:
             arduino.send_control({"mesafe_sicrama_cm": 300})
             messages += read_messages(port, 0.4)
     dists = [m.dist for m in data_of(messages)]
+    assert len(dists) >= 10, dists                                 # boş listede all() geçerdi
     assert all(d is not None and abs(d - 100.0) <= 1.0 for d in dists), dists
 
 

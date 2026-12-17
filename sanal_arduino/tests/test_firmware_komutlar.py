@@ -18,6 +18,11 @@ from sanal import VirtualArduino
 WARMUP_S = 0.6
 ACK_LIMIT_MS = 50.0            # protokol 6: onay en geç 50 ms
 PING_COUNT = 1000              # 7-5
+# Toplama pencereleri: sanal kart gerçek zamanlıdır, makine yükündeyken benzetim birkaç yüz ms
+# geri kalabilir (Faz 7 incelemesi: 462 ms görüldü). Pencereler bunu kaldıracak kadar uzun;
+# süre sınırı ölçen testler (onay ≤ 50 ms) ayrı ve değişmedi.
+COLLECT_S = 0.8
+PING_REPLY_TIMEOUT_S = 2.0
 
 
 @pytest.fixture
@@ -32,7 +37,7 @@ def test_led_command_sets_pwm_and_data(arduino: VirtualArduino) -> None:
     with open_port(arduino) as port:
         read_messages(port, WARMUP_S)
         ack, elapsed_ms = command(port, framed("C,1,LED,128"))
-        data = data_of(read_messages(port, 0.3))
+        data = data_of(read_messages(port, COLLECT_S))
     assert ack == AckMsg(1, True, None)
     assert elapsed_ms <= ACK_LIMIT_MS, elapsed_ms
     assert arduino.query_pins()["d6_pwm"] == 128
@@ -44,7 +49,7 @@ def test_fan_command_sets_pwm_and_direction_pin(arduino: VirtualArduino) -> None
     with open_port(arduino) as port:
         read_messages(port, WARMUP_S)
         ack, _ = command(port, framed("C,2,FAN,180"))
-        data = data_of(read_messages(port, 0.3))
+        data = data_of(read_messages(port, COLLECT_S))
         pins = arduino.query_pins()
     assert ack == AckMsg(2, True, None)
     assert pins["d5_pwm"] == 180 and pins["d4"] == 0
@@ -148,7 +153,7 @@ def test_bad_ping_is_ignored(arduino: VirtualArduino) -> None:
         read_messages(port, WARMUP_S)
         send_raw(port, "$P,7*00")
         send_raw(port, build_ping(8))
-        messages = read_messages(port, 0.3)
+        messages = read_messages(port, COLLECT_S)
     replies = [m.ping_id for _, m in messages if isinstance(m, PingReply)]
     acks = [m for _, m in messages if isinstance(m, AckMsg)]
     assert replies == [8] and acks == []
@@ -163,7 +168,7 @@ def test_thousand_pings_all_answered(arduino: VirtualArduino) -> None:
         for ping_id in range(1, PING_COUNT + 1):
             sent = time.perf_counter()
             send_raw(port, build_ping(ping_id))
-            deadline = sent + 0.5
+            deadline = sent + PING_REPLY_TIMEOUT_S
             while time.perf_counter() < deadline:
                 raw = port.readline()
                 try:
@@ -177,3 +182,35 @@ def test_thousand_pings_all_answered(arduino: VirtualArduino) -> None:
     rtts.sort()
     print(f"ping: {answered}/{PING_COUNT}, ortanca {rtts[len(rtts) // 2]:.1f} ms, en uzun {rtts[-1]:.1f} ms")
     assert answered == PING_COUNT
+
+
+def test_connect_burst_survives_echo_wait(arduino: VirtualArduino) -> None:
+    """Faz 7 incelemesi bulgu 3: bağlanınca program iki THR + RATE gönderir, araya ping girer
+    (5 haneli numarayla ≈84 bayt; Uno'nun alma tamponu 63 bayt). Yankı yokken kart 25 ms bekler;
+    bu sırada gelen baytlar kaybolmamalı: her komut onaylanır, ping cevaplanır."""
+    arduino.send_control({"yanki": False})
+    lost = []
+    with open_port(arduino) as port:
+        read_messages(port, WARMUP_S)
+        for trial in range(20):
+            base = 10000 + trial * 3
+            lines = [framed(f"C,{base},THR,T,30.0,28.0"), framed(f"C,{base + 1},THR,L,20,30"),
+                     framed(f"C,{base + 2},RATE,20"), build_ping(70000 + trial)]
+            port.write("".join(line + "\n" for line in lines).encode("ascii"))
+            want = {base, base + 1, base + 2}
+            got_ping = False
+            deadline = time.perf_counter() + PING_REPLY_TIMEOUT_S
+            while time.perf_counter() < deadline and (want or not got_ping):
+                raw = port.readline()
+                try:
+                    msg = parse_line(raw.decode("ascii", errors="replace"))
+                except ProtocolError:
+                    continue
+                if isinstance(msg, AckMsg) and msg.ok:
+                    want.discard(msg.cmd_id)
+                elif isinstance(msg, PingReply) and msg.ping_id == 70000 + trial:
+                    got_ping = True
+            if want or not got_ping:
+                lost.append((trial, sorted(want), got_ping))
+            time.sleep(0.037)                    # yazım anını yankı beklemesine göre kaydırır
+    assert lost == [], lost
