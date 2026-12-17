@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from panel.protocol import DataMsg, HelloMsg, Message, PingReply, build_ping, parse_line
+from panel.protocol import DataMsg, HelloMsg, Message, PingReply, build_command, build_ping, parse_line
 from sahte_arduino import FakeArduino, build_arg_parser
 
 READ_TIMEOUT_S = 3.0
@@ -194,3 +194,32 @@ def test_command_line_options() -> None:
     assert (args.port, args.gecikme, args.titreme, args.hiz) == (7790, 5.0, 2.0, 50.0)
     defaults = build_arg_parser().parse_args([])
     assert defaults.port == 7777 and defaults.hiz == 20.0
+
+
+def test_good_lines_pings_and_commands_are_counted(fake: FakeArduino) -> None:
+    """Sağlam satırlar, ping ve komutlar ayrı sayılır (bilgisayar tarafı testleri için)."""
+    client = Client(fake.port)
+    wait_hello(client)
+    client.send(build_command(1, "LED", 1))
+    client.send(build_ping(5))
+    client.send("garbage")
+    for _ in range(20):
+        if isinstance(client.read_msg(), PingReply):
+            break
+    client.close()
+    assert fake.good_lines == 2
+    assert fake.pings_received == 1
+    assert fake.commands_received == 1
+    assert fake.bad_lines == 1
+
+
+def test_hello_protocol_version_option() -> None:
+    """Uyumsuz sürüm denemesi için "hazırım"daki protokol sürümü değiştirilebilir."""
+    device = FakeArduino(port=0, hello_delay_s=0.05, hello_proto=2)
+    device.start()
+    try:
+        client = Client(device.port)
+        assert wait_hello(client).proto == 2
+        client.close()
+    finally:
+        device.stop()

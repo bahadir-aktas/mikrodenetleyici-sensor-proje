@@ -4,8 +4,9 @@ Bilgisayar programı buna gerçek kart gibi bağlanır: socket://127.0.0.1:7777
 Kullanım (depo kökünden):
     .venv\\Scripts\\python sahte_arduino/sahte_arduino.py --port 7777 [--gecikme 5]
 
-v1: "hazırım", saniyede 20 veri (yavaş değişen değerler), ping cevabı, bozuk gelen
-satır sayacı, bağlantı yenilenince yeniden başlama. Komutlar (LED, FAN, MODE ...)
+v1: "hazırım", saniyede 20 veri (yavaş değişen değerler), ping cevabı, gelen satır
+sayaçları (bozuk, sağlam, ping, komut), bağlantı yenilenince yeniden başlama.
+Testler için "hazırım"daki protokol sürümü değiştirilebilir (hello_proto). Komutlar (LED, FAN, MODE ...)
 ve senaryolar v2'de (Faz 4b) eklenir; v1 komutları yalnız denetler, cevap vermez.
 """
 from __future__ import annotations
@@ -26,6 +27,7 @@ from panel.protocol import (  # noqa: E402
     MAX_LINE_TO_ARDUINO,
     MODE_MANUAL,
     PROTOCOL_VERSION,
+    CommandMsg,
     DataMsg,
     HelloMsg,
     PingReply,
@@ -66,6 +68,7 @@ class FakeArduino:
         latency_ms: float = 0.0,
         jitter_ms: float = 0.0,
         seed: int | None = None,
+        hello_proto: int = PROTOCOL_VERSION,
     ) -> None:
         self.host = host
         self.port = port
@@ -73,7 +76,11 @@ class FakeArduino:
         self.rate_hz = rate_hz
         self.latency_ms = latency_ms
         self.jitter_ms = jitter_ms
+        self.hello_proto = hello_proto      # uyumsuz sürüm denemesi için değiştirilebilir
         self.bad_lines = 0                  # bozuk gelen satır sayısı
+        self.good_lines = 0                 # sağlam gelen satır sayısı
+        self.pings_received = 0             # gelen ping (kalp atışı) sayısı
+        self.commands_received = 0          # gelen sağlam komut sayısı
         self._rng = random.Random(seed)
         self._stop = threading.Event()
         self._server: socket.socket | None = None
@@ -137,7 +144,7 @@ class FakeArduino:
             worker.start()
         try:
             if self._sleep_until(self._boot + self.hello_delay_s, closed):
-                self._send(encode(HelloMsg(PROTOCOL_VERSION, FIRMWARE_VERSION)))
+                self._send(encode(HelloMsg(self.hello_proto, FIRMWARE_VERSION)))
                 ready.set()
                 self._data_loop(closed)
         finally:
@@ -190,7 +197,11 @@ class FakeArduino:
         except ProtocolError:
             self.bad_lines += 1
             return
+        self.good_lines += 1
+        if isinstance(msg, CommandMsg):
+            self.commands_received += 1
         if isinstance(msg, PingRequest):
+            self.pings_received += 1
             self._send(encode(PingReply(msg.ping_id, self._millis())))
 
     def _send(self, line: str) -> None:
