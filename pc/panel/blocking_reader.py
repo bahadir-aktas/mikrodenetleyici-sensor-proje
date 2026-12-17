@@ -16,12 +16,14 @@ import serial
 from PySide6.QtCore import QTimer, Slot
 
 from panel.connection import PortOpenError, SafeWriter, open_port
+from panel.protocol import ErrorKind
 from panel.reader import (
     CLOSED,
     CONNECTED,
     CONNECTING,
     COUNTERS_INTERVAL_S,
     LOST,
+    MAX_PENDING_BYTES,
     NO_HELLO_MESSAGE,
     SerialWorker,
     _LineReader,
@@ -37,6 +39,7 @@ class BlockingWorker(SerialWorker):
         super().__init__(url, **options)
         self._port = None
         self._last_valid = 0.0
+        self._pending = b""                  # zaman aşımında yarım kalan satır
         self._timer = QTimer(self)
         self._timer.setInterval(POLL_MS)
         self._timer.timeout.connect(self._poll)
@@ -56,6 +59,7 @@ class BlockingWorker(SerialWorker):
             self._finish()
             return
         self._port = port
+        self._pending = b""
         with self._send_lock:
             self._writer = SafeWriter(port)
         # Kilit dışında: sinyal doğrudan (aynı iş parçacığı) iletilir; pencere "Bağlı"da
@@ -69,16 +73,30 @@ class BlockingWorker(SerialWorker):
         if self._timer.isActive() or self._port is not None:
             self._finish()
 
+    def _read_line(self) -> tuple[list[bytes], float]:
+        """Bir satır okur: ([satır] ya da [], varış anı). Zaman aşımında yarım kalan satır
+        bekletilir; satır sonu gelmeden MAX_PENDING_BYTES dolarsa atılır, bir bozuk sayılır."""
+        # ← ana döngüyü bloke eden çağrı: satır sonu gelene kadar (en çok okuma zaman aşımı) bekler
+        chunk = self._port.readline(MAX_PENDING_BYTES - len(self._pending))
+        t_arrival = time.perf_counter()
+        self._pending += chunk
+        if self._pending.endswith(b"\n"):
+            line, self._pending = self._pending[:-1], b""
+            return [line], t_arrival
+        if len(self._pending) >= MAX_PENDING_BYTES:
+            self._pending = b""
+            self._counters.count_bad(ErrorKind.TOO_LONG)
+        return [], t_arrival
+
     @Slot()
     def _poll(self) -> None:
         try:
-            line = self._port.readline()               # ← ana döngüyü bloke eden çağrı
+            raw_lines, t_arrival = self._read_line()
         except (serial.SerialException, OSError):
             self._lost()
             return
-        t_arrival = time.perf_counter()
-        if line:
-            if self._handle(line.rstrip(b"\n"), t_arrival):
+        for raw in raw_lines:
+            if self._handle(raw, t_arrival):
                 self._last_valid = t_arrival
             if self.slow_reader_ms:
                 time.sleep(self.slow_reader_ms / 1000.0)

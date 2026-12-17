@@ -55,6 +55,27 @@ def histogram(values: Iterable[float], bins: int = 20) -> tuple[np.ndarray, np.n
     return np.histogram(arr, bins=bins)
 
 
+class RateMeter:
+    """Gelen veri mesajlarının ölçülen hızı (G40 / KMT-05, OLC-08): varış anları, sınırlı bellek."""
+
+    def __init__(self, max_items: int = 2000) -> None:      # 100 Hz'de 20 sn
+        self._times: deque[float] = deque(maxlen=max_items)
+
+    def __len__(self) -> int:
+        return len(self._times)
+
+    def add(self, t: float) -> None:
+        self._times.append(t)
+
+    def count_between(self, t0: float, t1: float) -> int:
+        """[t0, t1) aralığında gelen mesaj sayısı."""
+        return sum(1 for t in self._times if t0 <= t < t1)
+
+    def rate(self, now: float, window_s: float = 2.0) -> float:
+        """Son window_s saniyedeki mesaj/sn."""
+        return sum(1 for t in self._times if now - window_s < t <= now) / window_s
+
+
 class SeriesLog:
     """(zaman, değer) kaydı; window_s verilirse yalnız son window_s saniye tutulur."""
 

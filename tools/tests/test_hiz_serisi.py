@@ -1,0 +1,18 @@
+"""Hız serisi (G40 / OLC-08, MIM-02 kabulü): 10/20/50/100 Hz'de ekran hızı ve gecikmeler."""
+from hiz_serisi import RATES, run_series
+
+from panel import csvio
+
+
+def test_series_meets_screen_target_at_every_rate(qtbot, tmp_path) -> None:
+    rows = run_series(rates=RATES, seconds=2.0, out_dir=tmp_path)
+    assert [r["secilen_hz"] for r in rows] == [10, 20, 50, 100]
+    for row in rows:
+        # KMT-05: seçilen hız ölçülene ±%5; MIM-02 (M): her hızda ekran ≥ 25 FPS
+        assert abs(row["olculen_hz"] - row["secilen_hz"]) <= row["secilen_hz"] * 0.05, row
+        assert row["fps_median"] >= 25, row
+        assert row["lag_p95_ms"] <= 50, row
+    text = (tmp_path / "hiz-serisi.csv").read_text(encoding=csvio.ENCODING)
+    lines = [ln for ln in text.splitlines() if not ln.startswith("#")]
+    assert lines[0].startswith("secilen_hz;olculen_hz;fps_median")
+    assert len(lines) == 1 + len(RATES)

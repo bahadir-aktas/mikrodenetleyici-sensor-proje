@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 
+import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
@@ -33,7 +34,9 @@ VIRTUAL_URL = "socket://127.0.0.1:7778"    # sanal Arduino (avr8js)
 NO_VALUE = "—"                              # ölçülemedi (0 değil)
 MODE_TEXT = {MODE_MANUAL: "Manuel", MODE_AUTO: "Otomatik"}
 ARDUINO_HINTS = ("CH340", "ARDUINO", "USB")   # port açıklamasında geçerse varsayılan seçilir
-SLIDER_HOLD_S = 0.5                          # gönderimden sonra kaydırıcı bu kadar gerçek duruma eşitlenmez
+RATE_CHOICES = [10, 20, 50, 100]              # KMT-05 / OLC-08 ölçüm serisi
+DEFAULT_RATE_HZ = 20                         # Arduino açılışta (protokol bölüm 6)
+SLIDER_HOLD_S = 0.5                         # gönderimden sonra kaydırıcı bu kadar gerçek duruma eşitlenmez
 
 GAUGE_STYLE = ("QFrame#gauge {{ border: 2px solid {color}; border-radius: 8px; background: {bg}; }}")
 GAUGE_OK_COLOR = "#cccccc"
@@ -386,10 +389,28 @@ class CommandPanel(QFrame):
         layout.addWidget(QLabel("Mod"), 3, 0)
         layout.addWidget(self.manual_button, 3, 1)
         layout.addWidget(self.auto_button, 3, 2, 1, 2)
+        # Veri hızı (KMT-05): seçim RATE komutu olur; pencere bağlı değilse saklar, bağlanınca yollar
+        self.rate_combo = QComboBox()
+        for rate in RATE_CHOICES:
+            self.rate_combo.addItem(f"{rate} Hz", rate)
+        self.rate_combo.setCurrentIndex(RATE_CHOICES.index(DEFAULT_RATE_HZ))
+        self.rate_combo.currentIndexChanged.connect(lambda _i: self._emit("RATE", self.selected_rate()))
+        layout.addWidget(QLabel("Veri hızı"), 4, 0)
+        layout.addWidget(self.rate_combo, 4, 1, 1, 3)
         self._result = QLabel("")
         self._result.setWordWrap(True)
         self._result_ok: bool | None = None
-        layout.addWidget(self._result, 4, 0, 1, 4)
+        layout.addWidget(self._result, 5, 0, 1, 4)
+
+    def rate_choices(self) -> list[int]:
+        return [self.rate_combo.itemData(i) for i in range(self.rate_combo.count())]
+
+    def selected_rate(self) -> int:
+        return self.rate_combo.currentData()
+
+    def choose_rate(self, rate: int) -> None:
+        """Listeden seçer (kullanıcının seçmesiyle aynı: RATE isteği doğar)."""
+        self.rate_combo.setCurrentIndex(RATE_CHOICES.index(rate))
 
     def _actuator_row(self, layout: QGridLayout, row: int, label: str, command: str):
         off_button, on_button = QPushButton("Kapat"), QPushButton("Aç")
@@ -541,7 +562,9 @@ MEASURE_ROWS = {
     "command": "Komut onayı",
     "screen": "Ekran",
     "loop": "Olay döngüsü",
+    "rate": "Veri hızı (ölçülen)",
 }
+HIST_BAR_COLOR = (70, 130, 180)
 
 
 class MeasurePanel(QFrame):
@@ -570,8 +593,29 @@ class MeasurePanel(QFrame):
         buttons.addWidget(self.measure_button)
         buttons.addWidget(self.save_button)
         layout.addLayout(buttons, len(MEASURE_ROWS), 0, 1, 2)
+        # Çizimler arası süre dağılımı (OLC-03), son 60 sn
+        self._hist_plot = pg.PlotWidget()
+        self._hist_plot.setBackground("w")
+        self._hist_plot.setMenuEnabled(False)
+        self._hist_plot.setMouseEnabled(x=False, y=False)
+        self._hist_plot.setTitle("Çizimler arası süre dağılımı (son 60 sn)", size="8pt")
+        self._hist_plot.setLabel("bottom", "ms")
+        self._hist_plot.setMinimumHeight(110)
+        self._hist_bars = pg.BarGraphItem(x0=[], x1=[], height=[], brush=HIST_BAR_COLOR)
+        self._hist_plot.addItem(self._hist_bars)
+        self._hist: tuple[list[int], list[float]] = ([], [])
+        layout.addWidget(self._hist_plot, len(MEASURE_ROWS) + 1, 0, 1, 2)
         layout.setColumnStretch(1, 1)
-        layout.setRowStretch(len(MEASURE_ROWS) + 1, 1)    # sekme uzunsa satırlar üstte kalır
+        layout.setRowStretch(len(MEASURE_ROWS) + 1, 1)    # grafik kalan yüksekliği alır
+
+    def set_histogram(self, counts, edges) -> None:
+        """Kutu sayıları ve sınırları (measure.histogram); boşsa grafik boş."""
+        self._hist = ([int(c) for c in counts], [float(e) for e in edges])
+        counts, edges = self._hist
+        self._hist_bars.setOpts(x0=edges[:-1], x1=edges[1:], height=counts)
+
+    def histogram(self) -> tuple[list[int], list[float]]:
+        return self._hist
 
     def set_text(self, key: str, text: str) -> None:
         self._values[key].setText(text)

@@ -27,13 +27,24 @@ from PySide6.QtWidgets import (
 from panel.alarms import SENSORS, AlarmState, AlarmTracker, Threshold
 from panel.blocking_reader import BlockingWorker
 from panel.commands import CommandResult, CommandTracker
-from panel.measure import PING_METHOD, FrameMeter, LoopLagMeter, PingMeter, SeriesLog, summarize, write_csv
+from panel.measure import (
+    PING_METHOD,
+    FrameMeter,
+    LoopLagMeter,
+    PingMeter,
+    RateMeter,
+    SeriesLog,
+    histogram,
+    summarize,
+    write_csv,
+)
 from panel.protocol import AckMsg, DataMsg, EventMsg, HelloMsg
 from panel.reader import CLOSED, CONNECTED, CONNECTING, LOST, SerialWorker, start_worker, stop_worker
 from panel.recorder import DataRecorder
 from panel.settings import load_settings, save_settings
 from panel.state import WINDOW_S, PanelState
 from panel.ui.panels import (
+    DEFAULT_RATE_HZ,
     EVENT_TEXTS,
     ActuatorPanel,
     AutoRulePanel,
@@ -74,6 +85,7 @@ ALARM_TEXT = {AlarmState.HIGH: "ÜST EŞİK AŞILDI", AlarmState.LOW: "ALT EŞİ
 ALARM_LOG = {AlarmState.HIGH: "üst eşiği aştı", AlarmState.LOW: "alt eşiğin altına indi"}
 READER_THREAD, READER_BLOCKING = "thread", "bloke"
 PING_COUNT = 1000                  # "Ölç" düğmesinin gönderdiği ping sayısı (OLC-01)
+HIST_BINS = 20                      # ekrandaki dağılım grafiğinin kutu sayısı (OLC-03)
 MEASURE_TEXT_S = 0.5                # ölçüm paneli yazılarının yenilenme aralığı
 NOT_CONNECTED_MEASURE = "Bağlı değil: ölçüm yapılamadı"
 SIMULATED_PREFIXES = ("socket://", "rfc2217://")    # sahte / sanal Arduino / Wokwi
@@ -122,6 +134,7 @@ class MainWindow(QMainWindow):
         self.reader_options = dict(reader_options or {})
         self.tracker = CommandTracker()
         self.command_latency = SeriesLog(window_s=None)   # gönderim → onay, ms (OLC-02)
+        self.data_rate = RateMeter()                       # gelen $D/sn (KMT-05, OLC-08)
         self.frames = FrameMeter()                         # FPS, turlar arası süre (OLC-03)
         self.loop_lag = LoopLagMeter(parent=self)          # olay döngüsü gecikmesi (MIM-01)
         self.ping_meter: PingMeter | None = None           # son "Ölç" (OLC-01)
@@ -293,6 +306,8 @@ class MainWindow(QMainWindow):
     # --- Komutlar (ana iş parçacığı) ------------------------------------------------------------
     @Slot(str, tuple)
     def _on_command_requested(self, name: str, values: tuple) -> None:
+        if name == "RATE" and self._status != CONNECTED:
+            return                                # seçim listede kalır, bağlanınca gider
         self.send_command(name, *values)
 
     def send_command(self, name: str, *values) -> int | None:
@@ -308,6 +323,13 @@ class MainWindow(QMainWindow):
         text = " ".join([name, *(str(v) for v in values)])
         self.commands.show_result(f"{text} gönderildi, onay bekleniyor…", None)
         return cmd_id
+
+    def send_board_setup(self) -> None:
+        """Bağlanınca / kart yeniden başlayınca: kurallar ve (varsayılan değilse) seçili veri hızı."""
+        self.send_rules()
+        rate = self.commands.selected_rate()
+        if rate != DEFAULT_RATE_HZ:
+            self.send_command("RATE", rate)
 
     def send_rules(self, rules: dict[str, tuple] | None = None) -> None:
         """Otomatik kural değerlerini (THR; verilmezse hepsini) Arduino'ya gönderir.
@@ -350,7 +372,7 @@ class MainWindow(QMainWindow):
         newly_connected = state == CONNECTED and self._status != CONNECTED
         self._status = state
         if newly_connected:
-            self.send_rules()                           # kart açılışta varsayılan kurala döner
+            self.send_board_setup()                     # kart açılışta varsayılan kurala ve hıza döner
         text, color = STATUS_VIEW.get(state, (state, "gray"))
         self._status_color = color
         self._status_label.setText(text)
@@ -369,13 +391,14 @@ class MainWindow(QMainWindow):
             self.errors.set_failsafe(False)            # yeni açılan kart güvenli durumda değil
             self._info_label.setText(f"Arduino yazılımı {msg.fw} · protokol {msg.proto}")
             if self._status == CONNECTED:              # bağlıyken yeniden başladı: kurallar sıfırlandı
-                self.send_rules()                      # (bağlanırken gelen "hazırım"da CONNECTED'da gider)
+                self.send_board_setup()                # (bağlanırken gelen "hazırım"da CONNECTED'da gider)
 
     @Slot(object, float)
     def on_data(self, msg: DataMsg, t_arrival: float) -> None:
         """Yalnız veri deposuna yazar; ekran zamanlayıcıyla güncellenir."""
         if self._from_current_worker():
             self.state.on_data(msg, t_arrival)
+            self.data_rate.add(t_arrival)                # ölçülen veri hızı (KMT-05, OLC-08)
             if self.recorder is not None:
                 self.recorder.add(msg, t_arrival)        # yalnız belleğe; diske toplu yazılır
 
@@ -597,6 +620,10 @@ class MainWindow(QMainWindow):
             self.measure_panel.set_text(
                 "loop", f"gecikme ortanca {lag.median:.1f} ms · en çok {lag.max:.1f} ms (son 60 sn)")
         self.measure_panel.set_text("command", _stats_text(self.command_latency.values()))
+        rate = self.data_rate.rate(now)
+        self.measure_panel.set_text(
+            "rate", f"{rate:.1f} Hz (seçilen {self.commands.selected_rate()})".replace(".", ","))
+        self.measure_panel.set_histogram(*histogram(self.frames.intervals.values(), bins=HIST_BINS))
 
     def save_measurements(self, path, extra: dict[str, str] | None = None,
                           extra_series: dict[str, list[tuple[float, float]]] | None = None) -> None:
