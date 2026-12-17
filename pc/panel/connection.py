@@ -64,7 +64,7 @@ class SafeWriter:
     def __init__(self, port) -> None:
         self._port = port
         self._lock = threading.Lock()
-        self.last_write: float | None = None   # son yazmanın anı (kalp atışı için)
+        self.last_write: float | None = None   # son yazmanın başladığı an (kalp atışı, RTT)
 
     def write_line(self, line: str) -> None:
         """Satır sonunu ekleyip satırı tek parça yazar."""
@@ -74,8 +74,9 @@ class SafeWriter:
             raise ValueError("Yalnız İngilizce karakterler gönderilebilir")
         data = (line + LINE_END).encode("ascii")
         with self._lock:
+            t_start = time.perf_counter()    # yazmadan önce: cevabın varışı bundan önce olamaz
             try:
                 self._port.write(data)
             except (serial.SerialException, OSError) as exc:
                 raise PortWriteError(f"Arduino'ya yazılamadı: {exc}") from exc
-            self.last_write = time.perf_counter()
+            self.last_write = t_start

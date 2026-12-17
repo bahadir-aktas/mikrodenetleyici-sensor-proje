@@ -251,11 +251,12 @@ class MainWindow(QMainWindow):
     def send_command(self, name: str, *values) -> int | None:
         """Komutu okuyucu üzerinden gönderir ve onay takibine alır. Bağlı değilse None."""
         worker = self._worker
+        t_sent = time.perf_counter()          # yazmadan önce: hızlı onayda gecikme eksi çıkmasın
         cmd_id = worker.send_command(name, *values) if worker is not None else None
         if cmd_id is None:
             self.commands.show_result("Bağlı değil: komut gönderilemedi", False)
             return None
-        self.tracker.sent(cmd_id, name, values, time.perf_counter())
+        self.tracker.sent(cmd_id, name, values, t_sent)
         text = " ".join([name, *(str(v) for v in values)])
         self.commands.show_result(f"{text} gönderildi, onay bekleniyor…", None)
         return cmd_id

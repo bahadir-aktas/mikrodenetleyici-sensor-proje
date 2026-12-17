@@ -47,3 +47,22 @@ def test_concurrent_commands_and_pings_arrive_intact(qtbot) -> None:
     finally:
         assert stop_worker(worker, thread)
         device.stop()
+
+
+def test_last_write_is_taken_before_writing() -> None:
+    """Gönderim anı yazmadan önce alınır: cevabın varış anı ondan önce düşemez (RTT eksi olmaz)."""
+    import time
+
+    from panel.connection import SafeWriter
+
+    class Port:
+        write_started = None
+
+        def write(self, data):
+            self.write_started = time.perf_counter()
+            time.sleep(0.005)
+
+    port = Port()
+    writer = SafeWriter(port)
+    writer.write_line("$P,1*4D")
+    assert writer.last_write <= port.write_started

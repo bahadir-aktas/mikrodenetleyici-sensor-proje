@@ -207,3 +207,17 @@ def test_save_measurements_records_ping_method(qtbot, win: MainWindow, tmp_path)
     win.save_measurements(tmp_path / "o.csv")
     conditions, _ = read_csv(tmp_path / "o.csv")
     assert conditions["ping_yontemi"].startswith("dur-bekle")
+
+
+def test_command_sent_time_taken_before_writing(win: MainWindow) -> None:
+    """Komutun gönderim anı yazmadan önce: hızlı onayda gecikme eksi çıkmaz."""
+    calls = []
+
+    class Spy:
+        def send_command(self, name, *values):
+            calls.append(time.perf_counter())
+            return 1
+    win._worker = Spy()
+    win.send_command("LED", 5)
+    assert win.tracker.pending()[0].sent_at <= calls[0]
+    win._worker = None
