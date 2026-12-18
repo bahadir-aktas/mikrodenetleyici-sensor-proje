@@ -101,7 +101,7 @@ tools/qt_deneme.py, tools/tests/          Kurulum denemesi penceresi ve araç te
 tools/karsilastirma.py                    Bloke eden / etmeyen okuma deneyi: FPS ve olay döngüsü gecikmesi, CSV + grafik
 olcumler/                                 Ölçüm çıktıları (CSV, PNG); şimdilik depoya girmez
 pytest.ini, conftest.py                   Test ayarları (depo kökü; testler ekransız çalışır)
-docs/                                     protokol.md, baglam-paketi.md, ilk-adimlar.md, pin planı, rapor
+docs/                                     protokol.md, baglam-paketi.md, ilk-adimlar.md, pin-plani.md, demo-senaryosu.md, rapor
 README.md                                 Deponun giriş sayfası
 ```
 Yeni bir dosya gerekiyorsa bu yapıya uygun yere konur ve ekibe söylenir.
@@ -199,3 +199,4 @@ mesaj biçimini değiştirme.
 | 1 (adres) | 2026-12-17 | Bölüm 2 "Port açma": sahte Arduino örneği `socket://localhost:7777` yerine programın kullandığı `socket://127.0.0.1:7777`; sanal Arduino adresi `socket://127.0.0.1:7778` eklendi. Kurallar değişmedi |
 | 1 (klasörler 3) | 2026-12-17 | Bölüm 4'e `pc/panel/commands.py` (komut onay takibi) eklendi; `sahte_arduino/tests/` satırına Arduino davranış testleri notu. Mevcut dosya adları ve kurallar değişmedi |
 | 1 (klasörler 4) | 2026-12-17 | Bölüm 4'e `pc/panel/blocking_reader.py` (yalnız deney), `tools/karsilastirma.py` ve `olcumler/` eklendi. Mevcut dosya adları ve kurallar değişmedi |
+| 1 (klasörler 5) | 2026-12-18 | Bölüm 4 `docs/` satırına `pin-plani.md` ve `demo-senaryosu.md` adları yazıldı. Kurallar değişmedi |

@@ -1,6 +1,8 @@
 # İş Planı: Gerçek Zamanlı Sensör İzleme ve Kontrol Paneli
-Ekip: 3 kişi · Hedef: ≈1 hafta · Sunum: büyük olasılıkla aralığın son haftası · Hazırlanma: 2026-12-06
-İş bölümünü ekip yapar. Bu plan **neyin, hangi sırayla, hangi koşulla bitmiş sayılacağını** söyler.
+Ekip: 3 kişi (planlandığı gibi) · Sunum: büyük olasılıkla 2026-12-31 civarı (kesin değil) · Hazırlanma: 2026-12-06 · Güncelleme: 2026-12-18
+Bu plan **neyin, hangi sırayla, hangi koşulla bitmiş sayılacağını** söyler.
+
+> **Gerçekleşen durum (2026-12-18):** Plan üç kişilik ekip için yazıldı. 2026-12-17'den beri geliştirme ve devre kurulumu tek kişi tarafından, yapay zeka (Claude) ile yürütülüyor; ekip toplantısı, dal ve birleştirme isteği akışı kullanılmıyor (bölüm 5). Kart gerektirmeyen bütün işler bitti: bilgisayar programı, Arduino kodu, sahte Arduino ve ölçüm araçları. Arduino kodu, bilgisayarda çalışan **sanal Arduino Uno** üzerinde (derlenmiş gerçek kod) denendi. Kalanlar: gerçek kartla devre, deneme ve ölçümler; ardından rapor ve sunum. Her aşamanın altında kısa bir durum satırı var.
 
 Ayrıntı gerekirse:
 - Görevlerin tam listesi (saat, bağımlılık, kart gereksinimi): fizibilite/3-is-bolumu-fizibilitesi.md (3.1)
@@ -17,7 +19,7 @@ Arduino Uno'ya bağlı sıcaklık (LM35), ışık (LDR) ve mesafe (HC-SR04) sens
 | Çıktı | İçerik |
 |---|---|
 | Çalışan sistem | Kurulu devre + Arduino kodu + bilgisayar programı |
-| Kod deposu (GitHub) | `arduino/`, `pc/`, `sahte_arduino/`, `docs/` |
+| Kod deposu (GitHub) | `arduino/`, `pc/`, `sahte_arduino/`, `sanal_arduino/`, `tools/`, `docs/` |
 | Protokol belgesi | İki tarafın konuştuğu mesaj biçimi |
 | Rapor | Mimari, bloke etmeyen tasarım, protokol, ölçüm yöntemi ve sonuçları, karşılaştırma deneyi |
 | Sunum + canlı demo | Bağlan → canlı veri → eşik/alarm → komut → USB çek/tak → ölçüm ekranı |
@@ -38,6 +40,8 @@ Yapılacaklar:
 
 **Bitti koşulu:** Üç sensör Serial Monitor'de makul değer veriyor; LED ve fan elle sürülebiliyor; herkes protokol belgesine göz attı; herkesin bilgisayarında kendi işine gereken araçlar çalışıyor.
 
+**Durum (2026-12-18):** Kurulum, depo, protokol, bağlam paketi ve öğrenme denemeleri bitti. Kalan: devre kurulumu ve sensörlerin tek tek denenmesi (G05–G07). Kurulum sırası ve kontrol listesi: `docs/pin-plani.md`.
+
 ### Aşama 1: Uçtan uca iskelet
 **Amaç:** Veri Arduino'dan ekrana, doğru mimariyle akıyor (henüz sade).
 Yapılacaklar:
@@ -50,6 +54,8 @@ Yapılacaklar:
 - [ ] Entegrasyon: önce sahte Arduino, sonra gerçek kartla. (G16)
 
 **Bitti koşulu:** Hem gerçek karttan hem sahte Arduino'dan gelen veri ekranda akıyor; okuma ayrı iş parçacığında; iki taraftan 100'er satır ayrıştırıcıdan hatasız geçiyor.
+
+**Durum (2026-12-18):** Sahte ve sanal Arduino ile bitti. Kalan: gerçek kartla entegrasyon (G16'nın kart yarısı).
 
 ### Aşama 2: En az teslim (görevin tüm maddeleri)
 **Amaç:** Görev metnindeki her istek çalışıyor.
@@ -76,10 +82,12 @@ Yapılacaklar:
 
 *Test ve belge*
 - [ ] **Sahte Arduino v2:** komut yanıtları ve hata senaryoları (eşik aşımı, sensör hatası, bozuk mesaj, onaysız komut, kopma). (G32)
-- [ ] Pin planı + devre fotoğrafı; README'nin "Programı çalıştırma" bölümü. (G34) · README ve `docs/ilk-adimlar.md` hazır; çalıştırma bölümü kod gelince doldurulur.
+- [ ] Pin planı + devre fotoğrafı; README'nin "Programı çalıştırma" bölümü. (G34) · Pin planı `docs/pin-plani.md` ve README çalıştırma bölümü yazıldı; fotoğraf devre kurulunca eklenecek.
 - [ ] **Kabul kontrolü:** görev metninin her maddesi tek tek denenir. (G33)
 
 **Bitti koşulu:** Bölüm 7'deki "görev maddeleri" listesinin hepsi işaretli. Gecikme ve FPS ölçümü çalışıyor.
+
+**Durum (2026-12-18):** Bütün maddeler sahte ve sanal Arduino ile çalışıyor ve testli. Kalan: gerçek kartla kabul kontrolü (G33) ve devre fotoğrafı.
 
 ### Aşama 3: Güçlendirme
 **Amaç:** İleri düzey beklentiyi güçlü biçimde kanıtlamak ve sistemi sağlamlaştırmak.
@@ -97,15 +105,19 @@ Yapılacaklar (sıra önemli; zaman darsa sondan kısılır):
 
 **Bitti koşulu:** Karşılaştırma deneyinin grafikleri hazır; sistem 30 dakika sorunsuz çalışıyor.
 
+**Durum (2026-12-18):** Bütün maddeler yapıldı. Karşılaştırma deneyi ve hız serisi sahte ve sanal Arduino ile ölçüldü; 30 dakikalık test sahte Arduino ile geçti. Kalan: ölçümlerin gerçek kartla tekrarı ve fan takılıyken 30 dakikalık test (G44).
+
 ### Aşama 4: Teslim
-- [ ] Rapor (herkes kendi kısmını yazar). (G46)
+- [ ] Rapor. (G46)
 - [ ] Sunum slaytları. (G47)
-- [ ] Demo senaryosu + prova: herkes kendi kısmını ve sistemin tamamını kısaca anlatabilir. (G48)
+- [ ] Demo senaryosu + prova: sistemin tamamı kısaca anlatılabiliyor. (G48) · Senaryo yazıldı: `docs/demo-senaryosu.md`.
 
 **Bitti koşulu:** Demo 5 dakikada aksamadan prova edildi; rapor görevin her maddesini karşılıyor.
 
+**Durum (2026-12-18):** Demo senaryosu yazıldı. Rapor ve sunum en sona, gerçek kart ölçümlerinden sonra yazılacak (teslim biçimi henüz belli değil).
+
 ### Vakit kalırsa (artı)
-Alarmı onaylama/susturma · protokol sürüm uyarısı · veri yaşı ölçümü · LED → LDR ile fiziksel uçtan uca gecikme ölçümü · buzzer ile sesli alarm. (G60–G64)
+Alarmı onaylama/susturma · protokol sürüm uyarısı · veri yaşı ölçümü · LED → LDR ile fiziksel uçtan uca gecikme ölçümü · buzzer ile sesli alarm. (G60–G64) · **Durum:** alarm onayı, sürüm uyarısı ve veri yaşı yapıldı; LED → LDR ölçümü ve buzzer kartla, vakit kalırsa.
 
 ## 4. Sıra ve bağımlılıklar
 ```
@@ -120,16 +132,18 @@ Protokol belgesi ──┬──► Sahte Arduino ──────────
 - **Kart gerektiren işler** (≈20 saat): devre kurulumu ve sensör denemeleri, LED/fan ve mesafe sensörü kodlarının denenmesi, entegrasyonlar, dayanıklılık testi, demo. Kart kimdeyse bu işler onun etrafında planlanır.
 - Toplam iş ≈125 kişi-saat (tahmin) → 3 kişiyle 1 haftada kişi başı günde ≈6 saat.
 
-## 5. Ekip çalışma kuralları
-1. **Protokol belgesi tek kaynaktır.** Mesaj biçimini değiştirmek isteyen önce belgeyi günceller ve ekibe haber verir, sonra kodu değiştirir.
-2. **GitHub:** Herkes kendi işi için dal (branch) açar, bitince ana dala birleştirme isteği (pull request) gönderir; başka biri inceleyip onaylar. Kayıt mesajında görev ve ister kimliği yazılır: `G19 / ARD-07: mesafe sensörü hata kodu`.
-3. **"Bitti" tanımı:** (a) ilgili isterin kabul testi sağlandı, (b) yapan dışında biri denedi, (c) kod GitHub'da, (d) aşağıdaki kontrol listesi geçti.
+## 5. Çalışma kuralları
+Bu kurallar üç kişilik ekip için yazıldı. Tek kişilik çalışmada (2026-12-17'den beri) nasıl uygulandığı her maddenin sonunda yazıyor.
+
+1. **Protokol belgesi tek kaynaktır.** Mesaj biçimini değiştirmek isteyen önce belgeyi günceller ve ekibe haber verir, sonra kodu değiştirir. *Tek kişide de geçerli: önce belge (sürüm kaydıyla), sonra kod.*
+2. **GitHub:** Herkes kendi işi için dal (branch) açar, bitince ana dala birleştirme isteği (pull request) gönderir; başka biri inceleyip onaylar. Kayıt mesajında görev ve ister kimliği yazılır: `G19 / ARD-07: mesafe sensörü hata kodu`. *Tek kişide: kayıtlar doğrudan ana dala (main) gider; görev ve ister kimliği kuralı sürüyor.*
+3. **"Bitti" tanımı:** (a) ilgili isterin kabul testi sağlandı, (b) yapan dışında biri denedi, (c) kod GitHub'da, (d) aşağıdaki kontrol listesi geçti. *Tek kişide (b) yerine: otomatik testler ve her aşamanın sonunda bağımsız bir yapay zeka incelemesi.*
 4. **Kod kontrol listesi** (yapay zekanın ürettiği her kodda bakılır):
-   - Arduino: `delay(` yok · `pulseIn` zaman aşımlı · komutlar parça parça okunuyor · `String` yerine `char[]` · mesajlar protokol belgesiyle birebir aynı.
+   - Arduino: `delay(` yok · mesafe ölçümü zaman aşımlı (yankı süresi kodun kendi döngüsüyle ölçülüyor, `pulseIn` kullanılmıyor) · komutlar parça parça okunuyor · `String` yerine `char[]` · mesajlar protokol belgesiyle birebir aynı.
    - Bilgisayar: seri okuma arayüz iş parçacığında değil · okuyucu iş parçacığı arayüze doğrudan dokunmuyor (sinyal kullanıyor) · grafik zamanlayıcıyla toplu çiziliyor · okuma zaman aşımlı, kablo çekilince donmuyor · veri listeleri sınırsız büyümüyor · port hataları yakalanıyor.
 5. **Kart kuralı:** Kod yüklemeden önce bilgisayar programı ve Serial Monitor kapatılır (port aynı anda tek programda açık olabilir). Devre değiştirilirken kart USB'den çıkarılır.
-6. **Kısa günlük haberleşme:** Ne bitti, sırada ne var, takılan var mı. İlerleme bir panoda (GitHub Projects ya da ortak tablo) görev kimlikleriyle izlenir.
-7. **Herkes bütünü bilir:** Kendi kısmını yapan, en az bir başka kısmın kodunu inceler. Sunumda herkese her şey sorulabilir.
+6. **Kısa günlük haberleşme:** Ne bitti, sırada ne var, takılan var mı. İlerleme bir panoda (GitHub Projects ya da ortak tablo) görev kimlikleriyle izlenir. *Tek kişide kullanılmıyor; ilerleme kayıt mesajlarında görev kimlikleriyle izleniyor.*
+7. **Herkes bütünü bilir:** Kendi kısmını yapan, en az bir başka kısmın kodunu inceler. Sunumda herkese her şey sorulabilir. *Sunum öncesi ekip, sistemin tamamını README ve demo senaryosu üzerinden birlikte gözden geçirir.*
 
 ## 6. Yapay zeka (Claude / ChatGPT) ile çalışma
 Ekipte iki farklı araç kullanılıyor; tasarımlar birbirinden kopmasın diye **herkes aynı bağlamı verir.**
@@ -155,6 +169,8 @@ Ekipte iki farklı araç kullanılıyor; tasarımlar birbirinden kopmasın diye 
 | Arayüz güncelleme hızı ölçülmeli | Aşama 2 (G30) | ☐ |
 
 ## 8. İş bölümü için fikir (karar ekibin)
+*Not (2026-12-18): Bu bölüm planlama dönemine aittir; iş bölümü uygulanmadı, geliştirme tek kişiyle yürüdü. Kayıt olarak bırakıldı.*
+
 Tek kart olduğu için işin doğal olarak üç akışa ayrıldığı görülüyor:
 - **Donanım + Arduino** (kart sahibi),
 - **Bilgisayar çekirdeği + ölçümler** (en riskli ve kritik zincir burada),
