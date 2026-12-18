@@ -89,8 +89,16 @@ static bool confirmState(bool sampleBad, bool &failed, uint8_t &streak) {
   return false;
 }
 
+// Analog girişi iki kez okur, ilkini atar. Uno'nun ADC'si tek kanallıdır: kanal değişince ilk okuma
+// bir önceki kanalın gerilimine doğru kayar (gerçek kartta A1'den sonra A0: ham 31, doğrusu 44;
+// Faz 9, 2026-12-18). İkinci okuma ≈110 µs sürer.
+static uint16_t readAnalogSettled(uint8_t pin) {
+  analogRead(pin);
+  return (uint16_t)analogRead(pin);
+}
+
 static void sampleTemperature() {
-  uint32_t raw = (uint32_t)analogRead(PIN_TEMP);
+  uint32_t raw = (uint32_t)readAnalogSettled(PIN_TEMP);
   int16_t x10 = (int16_t)((raw * VREF_MV + ADC_MAX / 2) / ADC_MAX);   // mV = onda bir °C
   bool bad = x10 < TEMP_MIN_X10 || x10 > TEMP_MAX_X10;
   if (!bad) {
@@ -110,7 +118,7 @@ static void sampleTemperature() {
 }
 
 static void sampleLight(unsigned long nowMs) {
-  uint16_t raw = (uint16_t)analogRead(PIN_LIGHT);
+  uint16_t raw = readAnalogSettled(PIN_LIGHT);
   lightPct = (int16_t)(((uint32_t)raw * 100UL + ADC_MAX / 2) / ADC_MAX);
   bool extreme = raw <= LIGHT_RAW_LOW_MAX || raw >= LIGHT_RAW_HIGH_MIN;
   if (extreme && !lightExtreme) lightExtremeSinceMs = nowMs;

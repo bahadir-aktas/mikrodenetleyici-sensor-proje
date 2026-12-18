@@ -96,6 +96,58 @@ def test_sketch_has_modules() -> None:
     assert expected <= names, expected - names
 
 
+ANALOG_READ = re.compile(r"\banalogRead\s*\(")
+SETTLED_HELPER = re.compile(r"\breadAnalogSettled\s*\([^)]*\)\s*\{")
+
+
+def unsettled_analog_reads(source: str) -> list[int]:
+    """readAnalogSettled dışındaki analogRead satırları; yardımcıda iki okuma yoksa satırı da döner.
+
+    Gerçek kartta (Faz 9, 2026-12-18) A1'den hemen sonra okunan A0 kanal değişimi yüzünden
+    kayıyordu (ham 31 yerine 44); ilk okumayı atıp ikinciyi kullanmak kararlı değer verdi.
+    """
+    code = strip_comments_and_strings(source)
+    helper = SETTLED_HELPER.search(code)
+    start = end = -1
+    if helper:
+        depth, i = 0, helper.end() - 1
+        for i in range(helper.end() - 1, len(code)):
+            depth += {"{": 1, "}": -1}.get(code[i], 0)
+            if depth == 0:
+                break
+        start, end = helper.end(), i
+        if len(ANALOG_READ.findall(code[start:end])) != 2:
+            return [code.count("\n", 0, helper.start()) + 1]
+    return [code.count("\n", 0, m.start()) + 1 for m in ANALOG_READ.finditer(code)
+            if not start <= m.start() < end]
+
+
+@pytest.mark.parametrize("bad", [
+    "int t = analogRead(A0);",
+    "static uint16_t readAnalogSettled(uint8_t pin) { return analogRead(pin); }",
+    "static uint16_t readAnalogSettled(uint8_t pin) { analogRead(pin); return analogRead(pin); }\n"
+    "int t = analogRead(A0);",
+])
+def test_settled_checker_catches_direct_reads(bad: str) -> None:
+    """Doğrudan analogRead ya da tek okumalı yardımcı yakalanır."""
+    assert unsettled_analog_reads(bad)
+
+
+def test_settled_checker_allows_helper() -> None:
+    """İlk okumayı atan yardımcı ve onu kullanan kod geçer."""
+    good = ("static uint16_t readAnalogSettled(uint8_t pin) {\n  analogRead(pin);\n  return analogRead(pin);\n}\n"
+            "int t = readAnalogSettled(A0);  // analogRead( yorumda serbest")
+    assert unsettled_analog_reads(good) == []
+
+
+def test_sketch_reads_analog_through_settled_helper() -> None:
+    """Arduino kodu analog girişleri yalnız ilk okumayı atan yardımcıyla okur."""
+    problems = []
+    for path in sketch_files():
+        problems += [f"{path.name}:{n}" for n in unsettled_analog_reads(path.read_text(encoding="utf-8"))]
+    assert problems == []
+
+
 def test_sketch_has_no_forbidden_patterns() -> None:
     """Gerçek Arduino kodunda yasak kalıp yok."""
     problems = []
