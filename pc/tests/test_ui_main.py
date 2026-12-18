@@ -224,3 +224,12 @@ def test_close_stops_worker(qtbot, fake: FakeArduino) -> None:
     qtbot.waitUntil(lambda: win.status_text() == "Bağlı", timeout=3000)
     win.close()
     assert win.worker_stopped()
+
+
+# --- Pencere boyu (küçük ekranda sığmalı) -----------------------------------------------------
+SMALL_SCREEN_HEIGHT = 700   # 1366×768 dizüstü: görev çubuğu + başlık çubuğu düşülünce ≈700
+
+
+def test_window_fits_small_screen(window: MainWindow) -> None:
+    """Yan sütunlar kaydırılabilir olmalı: pencere ekrandan uzun kalıp alt kısmı kesilmesin."""
+    assert window.minimumSizeHint().height() <= SMALL_SCREEN_HEIGHT

@@ -19,7 +19,10 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QFrame,
     QPushButton,
+    QScrollArea,
+    QStyle,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -232,9 +235,9 @@ class MainWindow(QMainWindow):
         right_box.setLayout(right)
         right_box.setFixedWidth(RIGHT_COLUMN_WIDTH)
         body = QHBoxLayout()
-        body.addWidget(left_box)
+        body.addWidget(self._scroll_column(left_box))
         body.addWidget(self.plots, 1)
-        body.addWidget(right_box)
+        body.addWidget(self._scroll_column(right_box))
         top = QHBoxLayout()
         top.addWidget(self.connection, 1)
         top.addWidget(self.record_button)
@@ -244,6 +247,18 @@ class MainWindow(QMainWindow):
         central = QWidget()
         central.setLayout(root)
         self.setCentralWidget(central)
+
+    def _scroll_column(self, box: QWidget) -> QScrollArea:
+        """Yan sütunu dikey kaydırılabilir yapar: ekran kısaysa pencere sığar, alt kısım
+        kaydırılarak görülür (1920×1080'de sütunlar ≈1060 px istiyordu, 2026-12-18)."""
+        area = QScrollArea()
+        area.setWidget(box)
+        area.setWidgetResizable(True)                 # yer varsa sütun tüm yüksekliği alır
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
+        area.setFixedWidth(box.width() + bar)         # kaydırma çubuğu içeriği daraltmasın
+        return area
 
     # --- Bağlan / Kes -------------------------------------------------------------------------
     @Slot(str)

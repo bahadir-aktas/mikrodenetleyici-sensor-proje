@@ -11,7 +11,9 @@ def test_comparison_shows_blocking_is_worse(qtbot, tmp_path) -> None:
     assert thread["fps_median"] >= 25
     assert thread["lag_p95_ms"] <= 50
     assert blocking["fps_median"] < thread["fps_median"] * 0.8
-    assert blocking["lag_p95_ms"] > max(50.0, 3 * thread["lag_p95_ms"])
+    # Göreli kıyas: bloke okuyucunun %95'i beklemelerin 50 ms veri aralığına denk gelişine göre
+    # 44–90 ms oynar; mutlak "> 50 ms" sınırı boşta bile düşürüyordu (2026-12-18: 43,8 ms).
+    assert blocking["lag_p95_ms"] > 3 * thread["lag_p95_ms"]
     for mode in MODES:
         conditions, series = read_csv(tmp_path / f"karsilastirma-{mode}.csv")
         assert conditions["okuyucu"] == mode and conditions["veri_hizi_hz"] == "20"

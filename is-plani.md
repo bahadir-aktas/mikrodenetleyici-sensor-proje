@@ -44,7 +44,7 @@ Yapılacaklar:
 - [ ] Arduino: `millis` ile zamanlama, sensör okuma, saniyede 20 veri mesajı, açılışta "hazırım" mesajı, sağlama hesabı. (G09, G10)
 - [ ] **Sahte Arduino v1:** protokole uygun veri üreten Python programı (kartsız çalışmak için). (G11)
 - [ ] Bilgisayar: mesaj ayrıştırıcı + birim testleri. (G12)
-- [ ] Bilgisayar: bağlantı yöneticisi (port seçimi, bağlan/kes; `COM3` ya da `socket://localhost:7777`). (G13)
+- [ ] Bilgisayar: bağlantı yöneticisi (port seçimi, bağlan/kes; `COM3` ya da `socket://127.0.0.1:7777`). (G13)
 - [ ] Bilgisayar: **okuyucu iş parçacığı** (veriyi arayüzden ayrı okur). (G14)
 - [ ] Bilgisayar: ana pencere, sayısal göstergeler, bir canlı grafik, zamanlayıcıyla çizim. (G15)
 - [ ] Entegrasyon: önce sahte Arduino, sonra gerçek kartla. (G16)
