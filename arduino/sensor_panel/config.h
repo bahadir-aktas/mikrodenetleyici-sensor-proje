@@ -31,7 +31,7 @@ const bool FAN_DRIVER_L9110 = true;
 // --- Zamanlama ---
 const uint8_t DEFAULT_RATE_HZ = 20;            // açılış veri hızı (protokol 7)
 const unsigned long DIST_PERIOD_MS = 70;       // mesafe ölçüm aralığı (protokol 6)
-const unsigned long ECHO_TIMEOUT_US = 25000;   // pulseIn zaman aşımı (≈4,3 m)
+const unsigned long ECHO_TIMEOUT_US = 25000;   // yankı bekleme sınırı (≈4,3 m; sensors.cpp echoPulseUs)
 const unsigned long TRIG_PULSE_US = 10;        // HC-SR04 tetik darbesi
 const unsigned long FAILSAFE_MS = 3000;        // güvenli duruma geçiş (protokol 6)
 
