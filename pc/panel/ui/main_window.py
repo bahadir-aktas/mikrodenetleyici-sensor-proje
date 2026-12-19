@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 from panel.alarms import SENSORS, AlarmState, AlarmTracker, Threshold
 from panel.blocking_reader import BlockingWorker
 from panel.commands import CommandResult, CommandTracker
+from panel.indicators import INDICATOR_COMMANDS, REASON_UNKNOWN_COMMAND, Indicators
 from panel.measure import (
     PING_METHOD,
     ClockSync,
@@ -143,7 +144,7 @@ class MainWindow(QMainWindow):
         self.resize(*WINDOW_SIZE)
         self.state = state if state is not None else PanelState()
         self.reader_options = dict(reader_options or {})
-        self.tracker = CommandTracker()
+        self.tracker = CommandTracker(uncounted=INDICATOR_COMMANDS)   # göstergeler sayılmaz (Faz 9A M3)
         self.command_latency = SeriesLog(window_s=None)   # gönderim → onay, ms (OLC-02)
         self.data_rate = RateMeter()                       # gelen $D/sn (KMT-05, OLC-08)
         self.frames = FrameMeter()                         # FPS, turlar arası süre (OLC-03)
@@ -163,6 +164,7 @@ class MainWindow(QMainWindow):
         self._status = CLOSED
         self._status_color = "gray"
         self.alarm_tracker = AlarmTracker()                # histerezis + 0,5 sn (ESK-04)
+        self.indicators = Indicators()                     # karttaki RGB rengi ve buzzer (Faz 9A M3)
         self._alarms: dict[str, AlarmState] = {name: AlarmState.NO_DATA for name in SENSORS}
         self._known: dict[str, AlarmState] = {name: AlarmState.NORMAL for name in SENSORS}  # son bilinen
         self._alarm_since: dict[str, float | None] = {name: None for name in SENSORS}
@@ -340,11 +342,16 @@ class MainWindow(QMainWindow):
             return                                # seçim listede kalır, bağlanınca gider
         self.send_command(name, *values)
 
-    def send_command(self, name: str, *values) -> int | None:
-        """Komutu okuyucu üzerinden gönderir ve onay takibine alır. Bağlı değilse None."""
+    def send_command(self, name: str, *values, quiet: bool = False) -> int | None:
+        """Komutu okuyucu üzerinden gönderir ve onay takibine alır. Bağlı değilse None.
+        quiet: gösterge komutu (RGB, BUZ); komut panelinin sonuç yazısına dokunmaz."""
         worker = self._worker
         t_sent = time.perf_counter()          # yazmadan önce: hızlı onayda gecikme eksi çıkmasın
         cmd_id = worker.send_command(name, *values) if worker is not None else None
+        if quiet:
+            if cmd_id is not None:
+                self.tracker.sent(cmd_id, name, values, t_sent)
+            return cmd_id
         if cmd_id is None:
             self.commands.show_result("Bağlı değil: komut gönderilemedi", False)
             self.commands.revert(name)            # kaydırıcı hemen gerçek değere döner
@@ -375,6 +382,13 @@ class MainWindow(QMainWindow):
         self._save_settings()
 
     def _show_command_result(self, result: CommandResult) -> None:
+        if result.name in INDICATOR_COMMANDS:            # gösterge: sessiz; sorun olay listesine
+            note = self.indicators.on_result(result.name, result.ok, result.reason)
+            if note is not None:
+                self.event_log.add(note)
+            elif not result.ok and not result.timed_out and result.reason != REASON_UNKNOWN_COMMAND:
+                self.event_log.add(result.message)
+            return
         self.commands.show_result(result.message, result.ok)
         if not result.ok:
             self.event_log.add(result.message)
@@ -402,6 +416,8 @@ class MainWindow(QMainWindow):
         newly_connected = state == CONNECTED and self._status != CONNECTED
         self._status = state
         if newly_connected:
+            self.indicators.reset()                     # kart açılışta göstergeleri kapatır
+            self.indicators.forget_unsupported()        # başka program yüklenmiş olabilir
             self.send_board_setup()                     # kart açılışta varsayılan kurala ve hıza döner
         text, color = STATUS_VIEW.get(state, (state, "gray"))
         self._status_color = color
@@ -412,6 +428,7 @@ class MainWindow(QMainWindow):
             self.tracker.clear()                        # onayı artık gelemez; kopma ayrıca sayılır
             self.clock.reset()                          # yeni bağlantıda kart yeniden başlamış olabilir
             self._age_pending.clear()
+            self.indicators.reset()
         if state == CLOSED:
             self.connection.set_connected(False)
             self._gap_logged = False                    # kapatınca "veri gelmiyor" sayılmaz
@@ -423,6 +440,7 @@ class MainWindow(QMainWindow):
             self.clock.reset()                         # millis sıfırlandı: eski saat farkı geçersiz
             self._age_pending.clear()
             self.errors.set_failsafe(False)            # yeni açılan kart güvenli durumda değil
+            self.indicators.reset()                    # açılışta RGB ve buzzer kapalı
             self._info_label.setText(f"Arduino yazılımı {msg.fw} · protokol {msg.proto}")
             if self._status == CONNECTED:              # bağlıyken yeniden başladı: kurallar sıfırlandı
                 self.event_log.add(BOARD_RESTART_LOG)  # çoğu zaman besleme düşmesi (Faz 9 B8)
@@ -464,7 +482,7 @@ class MainWindow(QMainWindow):
         t = time.perf_counter() if t_arrival is None else t_arrival
         result = self.tracker.on_ack(msg, t)
         if result is not None:
-            if result.latency_s is not None:
+            if result.latency_s is not None and result.name not in INDICATOR_COMMANDS:   # OLC-02
                 self.command_latency.add(t, result.latency_s * 1000.0)
             self._show_command_result(result)
 
@@ -475,6 +493,7 @@ class MainWindow(QMainWindow):
         self.event_log.add(f"Arduino: {EVENT_TEXTS.get(msg.code, msg.name)}")
         if msg.code == EVENT_FAILSAFE_ON:
             self.errors.set_failsafe(True)
+            self.indicators.reset()                     # kart RGB ve buzzer'ı kapattı (protokol 5.1)
         elif msg.code == EVENT_FAILSAFE_OFF:
             self.errors.set_failsafe(False)
 
@@ -616,6 +635,8 @@ class MainWindow(QMainWindow):
             self.commands.set_mode(last.mode)
             busy = {p.name for p in self.tracker.pending()}
             self.commands.sync_actual(last.led, last.fan, busy, now)
+            if self._status == CONNECTED and not stale:
+                self._update_indicators(last.mode)
         for result in self.tracker.expire(now):
             self._show_command_result(result)
         self.errors.set_counters(self.state.counters, self.tracker.unacked)
@@ -748,6 +769,14 @@ class MainWindow(QMainWindow):
             gauge.set_alarm(text, blink_on, self.alarm_tracker.acknowledged(name))
         else:
             gauge.set_alarm(None)
+
+    def _update_indicators(self, mode: str) -> None:
+        """Karttaki RGB rengi ve buzzer: yalnız değişince komut gider (Faz 9A M3)."""
+        alarms = {n for n in self.gauges if self.alarm_tracker.state(n).is_alarm}
+        acked = {n for n in alarms if self.alarm_tracker.acknowledged(n)}
+        for name, *values in self.indicators.changes(alarms, acked, mode, self.commands.sound_enabled()):
+            if self.send_command(name, *values, quiet=True) is None:
+                self.indicators.on_result(name, False, None)    # gidemedi: sonraki turda yeniden
 
     def acknowledge_alarm(self, name: str) -> None:
         """"Alarmı onayla" (G60 / ESK-06): uyarı sessize alınır, işaret normale dönene kadar kalır."""

@@ -11,6 +11,7 @@ import time
 import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFrame,
     QGridLayout,
@@ -413,10 +414,18 @@ class CommandPanel(QFrame):
         self.rate_combo.currentIndexChanged.connect(lambda _i: self._emit("RATE", self.selected_rate()))
         layout.addWidget(QLabel("Veri hızı"), 4, 0)
         layout.addWidget(self.rate_combo, 4, 1, 1, 3)
+        # Faz 9A M3: alarmda karttaki buzzer öter; açılışta kapalı (demoda sürpriz ötme olmasın)
+        self.sound_checkbox = QCheckBox("Alarmda buzzer öttür")
+        self.sound_checkbox.setChecked(False)
+        layout.addWidget(QLabel("Ses"), 5, 0)
+        layout.addWidget(self.sound_checkbox, 5, 1, 1, 3)
         self._result = QLabel("")
         self._result.setWordWrap(True)
         self._result_ok: bool | None = None
-        layout.addWidget(self._result, 5, 0, 1, 4)
+        layout.addWidget(self._result, 6, 0, 1, 4)
+
+    def sound_enabled(self) -> bool:
+        return self.sound_checkbox.isChecked()
 
     def rate_choices(self) -> list[int]:
         return [self.rate_combo.itemData(i) for i in range(self.rate_combo.count())]

@@ -72,8 +72,10 @@ def _fmt(value) -> str:
 class CommandTracker:
     """Onayı beklenen komutlar; `unacked` zaman aşımına uğrayanların sayısı (HAT-02)."""
 
-    def __init__(self, timeout_s: float = ACK_TIMEOUT_S) -> None:
+    def __init__(self, timeout_s: float = ACK_TIMEOUT_S, uncounted: tuple[str, ...] = ()) -> None:
+        """uncounted: zaman aşımı `unacked`a katılmayan komut adları (arka plan göstergeleri)."""
         self.timeout_s = timeout_s
+        self.uncounted = uncounted
         self.unacked = 0
         self._pending: dict[int, PendingCommand] = {}
 
@@ -95,7 +97,7 @@ class CommandTracker:
         expired = [c for c in self._pending.values() if now - c.sent_at >= self.timeout_s]
         for cmd in expired:
             del self._pending[cmd.cmd_id]
-        self.unacked += len(expired)
+        self.unacked += sum(1 for c in expired if c.name not in self.uncounted)
         return [CommandResult(c.cmd_id, c.name, c.values, False, None, True, None) for c in expired]
 
     def pending(self) -> list[PendingCommand]:
