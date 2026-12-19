@@ -1,4 +1,4 @@
-// LED (D6), fan (D5 PWM; L9110 için D4 sürekli LOW), mod, otomatik kurallar, güvenli durum, veri hızı.
+// LED (D6), fan (D5 PWM; L9110 için D4 sürekli LOW), RGB (D9-D11), buzzer (D12), mod, otomatik kurallar, güvenli durum, veri hızı.
 // Pin planı: docs/baglam-paketi.md bölüm 3. Davranış sahte Arduino ile aynı (_Board.apply_rule, _tick).
 #include "actuators.h"
 #include "protocol.h"
@@ -17,12 +17,18 @@ static unsigned long periodUs = 1000000UL / DEFAULT_RATE_HZ;
 void actuatorsBegin(unsigned long nowMs) {
   pinMode(PIN_LED, OUTPUT);
   pinMode(PIN_FAN_PWM, OUTPUT);
+  pinMode(PIN_RGB_R, OUTPUT);
+  pinMode(PIN_RGB_G, OUTPUT);
+  pinMode(PIN_RGB_B, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
   if (FAN_DRIVER_L9110) {
     pinMode(PIN_FAN_DIR, OUTPUT);
     digitalWrite(PIN_FAN_DIR, LOW);
   }
   setLed(0);
   setFan(0);
+  setRgb(0, 0, 0);
+  setBuzzer(false);
   mode = MODE_MANUAL;
   lastValidMs = nowMs;
 }
@@ -36,6 +42,18 @@ void setFan(uint8_t value) {
   fan = value;
   analogWrite(PIN_FAN_PWM, value);
 }
+
+static void writeRgbPin(uint8_t pin, uint8_t value) {
+  analogWrite(pin, RGB_COMMON_ANODE ? (uint8_t)(PWM_MAX - value) : value);
+}
+
+void setRgb(uint8_t r, uint8_t g, uint8_t b) {
+  writeRgbPin(PIN_RGB_R, r);
+  writeRgbPin(PIN_RGB_G, g);
+  writeRgbPin(PIN_RGB_B, b);
+}
+
+void setBuzzer(bool on) { digitalWrite(PIN_BUZZER, on ? HIGH : LOW); }
 
 uint8_t ledValue() { return led; }
 uint8_t fanValue() { return fan; }
@@ -90,6 +108,8 @@ void failsafeUpdate(unsigned long nowMs) {
   if (failsafe || nowMs - lastValidMs < FAILSAFE_MS) return;
   failsafe = true;
   sendEvent(EVENT_FAILSAFE_ON, F("FAILSAFE_ON"));
+  setRgb(0, 0, 0);                   // bilgisayarın göstergeleri eskidi: her modda kapanır
+  setBuzzer(false);
   if (mode == MODE_MANUAL) {         // otomatikte kural çalışmaya devam eder
     setLed(0);
     setFan(0);

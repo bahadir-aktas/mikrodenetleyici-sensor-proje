@@ -124,7 +124,13 @@ def test_ack_within_50_ms(connect) -> None:
     ("name", "values", "reason"),
     [
         ("FANN", (100,), 1),            # bilinmeyen komut
-        ("RGB", (255, 0, 0), 1),        # isteğe bağlı RGB yapılmadı
+        ("RGB", (256, 0, 0), 5),        # Faz 9A M2: RGB her biri 0-255
+        ("RGB", (1, 2), 2),             # üç değer olmalı
+        ("RGB", (1, 2, 3, 4), 2),
+        ("RGB", ("a", 0, 0), 2),
+        ("BUZ", (2,), 5),               # buzzer 0 ya da 1
+        ("BUZ", ("x",), 2),
+        ("BUZ", (), 2),
         ("FAN", (None,), 2),            # değer boş: $C,n,FAN,
         ("FAN", (), 2),                 # değer yok
         ("FAN", ("abc",), 2),
@@ -229,6 +235,16 @@ def test_rate_command(connect) -> None:
         client.next_data()
     rate = 100 / (time.perf_counter() - t0)
     assert 47.5 <= rate <= 52.5
+
+
+def test_rgb_and_buzzer_accepted_in_both_modes(connect) -> None:
+    """Faz 9A M2: RGB ve BUZ bilgisayarın göstergesi; otomatik modda da kabul edilir."""
+    client = connect()
+    assert client.command("RGB", 255, 0, 0) == AckMsg(1, True)
+    assert client.command("BUZ", 1) == AckMsg(2, True)
+    assert client.command("MODE", "A") == AckMsg(3, True)
+    assert client.command("RGB", 0, 0, 255) == AckMsg(4, True)
+    assert client.command("BUZ", 0) == AckMsg(5, True)
 
 
 def test_failsafe_in_manual(connect) -> None:
@@ -500,6 +516,25 @@ def test_set_temp_override_for_measurements() -> None:
         assert t0 <= t_set <= time.perf_counter()
         temps = [client.next_data().temp for _ in range(4)]
         assert temps[-2:] == [77.5, 77.5]
+        client.close()
+    finally:
+        device.stop()
+
+
+# --- Faz 9A M2: sahte Arduino'nun RGB / buzzer durumu (veri mesajında yok; sanal kartta pinlerden) ---
+def test_fake_outputs_follow_commands_and_failsafe() -> None:
+    device = FakeArduino(port=0, hello_delay_s=0.1, seed=1)
+    device.start()
+    try:
+        client = Client(device.port)
+        client.wait_hello()
+        assert device.outputs() == {"rgb": (0, 0, 0), "buzzer": 0}
+        client.command("MODE", "A")
+        client.command("RGB", 1, 2, 3)
+        client.command("BUZ", 1)
+        assert device.outputs() == {"rgb": (1, 2, 3), "buzzer": 1}
+        client.wait_event(20, max_lines=200)             # güvenli durum: her modda kapanır
+        assert device.outputs() == {"rgb": (0, 0, 0), "buzzer": 0}
         client.close()
     finally:
         device.stop()

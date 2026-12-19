@@ -24,6 +24,12 @@ const uint8_t PIN_ECHO = 8;            // HC-SR04 ECHO
 const uint8_t PIN_LED = 6;             // ana LED (PWM)
 const uint8_t PIN_FAN_PWM = 5;         // fan: MOSFET SIG ya da L9110 INA (PWM)
 const uint8_t PIN_FAN_DIR = 4;         // L9110 INB: sürekli LOW
+const uint8_t PIN_RGB_R = 9;           // RGB durum LED'i (isteğe bağlı; Timer1 OC1A)
+const uint8_t PIN_RGB_G = 10;          // Timer1 OC1B
+const uint8_t PIN_RGB_B = 11;          // Timer2 OC2A (tone() kullanılmaz: Timer2'yi bozar)
+const uint8_t PIN_BUZZER = 12;         // aktif buzzer modülü, digitalWrite (HIGH = öter)
+// RGB LED tipi: false = ortak katot (sipariş edilen; değer pine aynen), true = ortak anot (ters).
+const bool RGB_COMMON_ANODE = false;
 // Fan sürücüsü (baglam-paketi bölüm 3): true = seçenek 2 L9110 (D5 INA + D4 INB LOW; sipariş edilen),
 // false = seçenek 1 MOSFET modülü (yalnız D5 SIG; D4 kullanılmaz, giriş olarak bırakılır).
 const bool FAN_DRIVER_L9110 = true;
@@ -74,6 +80,7 @@ const int32_t THR_TEMP_MAX = 110000;           // 110,0 °C
 const uint8_t THR_LIGHT_ON_DEFAULT = 20;       // %20'de LED yak
 const uint8_t THR_LIGHT_OFF_DEFAULT = 30;      // %30'da söndür
 const uint8_t LIGHT_MAX_PCT = 100;
+const uint32_t BUZZER_MAX = 1;                 // BUZ: 0 kapalı, 1 açık
 const uint8_t AUTO_FULL = 255;                 // kural açınca tam güç
 
 // --- Olay kodları ($E, protokol 5.1) ---

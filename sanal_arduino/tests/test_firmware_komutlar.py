@@ -73,7 +73,7 @@ def too_long_command(cmd_id: int) -> str:
 
 @pytest.mark.parametrize("line, expected", [
     (framed("C,10,FANN,100"), AckMsg(10, False, 1)),             # bilinmeyen komut
-    (framed("C,11,RGB,255,0,0"), AckMsg(11, False, 1)),          # isteğe bağlı RGB yapılmadı
+    (framed("C,11,RGBX,255,0,0"), AckMsg(11, False, 1)),         # bilinmeyen komut (RGB artık var)
     (framed("C,12,FAN,"), AckMsg(12, False, 2)),                 # değer yok
     (framed("C,13,FAN,abc"), AckMsg(13, False, 2)),              # sayı değil
     (framed("C,14,FAN,1,2"), AckMsg(14, False, 2)),              # fazla değer

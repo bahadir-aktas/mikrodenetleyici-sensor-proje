@@ -6,7 +6,7 @@ Kullanım (depo kökünden):
 
 v1: "hazırım", veri mesajları (yavaş değişen değerler), ping cevabı, gelen satır sayaçları,
 bağlantı yenilenince yeniden başlama.
-v2 (Faz 4b): komutlar ve onaylar (LED, FAN, MODE, THR, RATE; RGB yapılmadı → ERR,1), ret
+v2 (Faz 4b): komutlar ve onaylar (LED, FAN, MODE, THR, RATE; Faz 9A: RGB, BUZ), ret
 kodları 1–6, otomatik kural, güvenli durum ($E,20/21), sensör olayları ($E,10/11/12/19) ve
 senaryolar (--senaryo). Buradaki davranış Faz 7'deki gerçek Arduino kodunun tanımıdır
 (protokol bölüm 5–8; testler sahte_arduino/tests/test_sahte_v2.py).
@@ -115,6 +115,8 @@ class _Board:
     light: int | None = None
     err_mask: int = 0
     failsafe: bool = False
+    rgb: tuple[int, int, int] = (0, 0, 0)     # durum LED'i (veri mesajında yok)
+    buzzer: int = 0
     last_rx: float = 0.0            # son geçerli gelen mesajın anı
 
     def apply_rule(self) -> None:
@@ -192,6 +194,11 @@ class FakeArduino:
         self.port = self._server.getsockname()[1]
         self._thread = threading.Thread(target=self._serve, name="sahte-arduino", daemon=True)
         self._thread.start()
+
+    def outputs(self) -> dict:
+        """RGB ve buzzer durumu (veri mesajında yok; testler ve elle deneme için)."""
+        with self._board_lock:
+            return {"rgb": self._board.rgb, "buzzer": self._board.buzzer}
 
     def stop(self) -> None:
         """Sunucuyu ve açık bağlantıyı kapatır."""
@@ -292,6 +299,7 @@ class FakeArduino:
             if not b.failsafe and now - b.last_rx >= FAILSAFE_S:
                 b.failsafe = True
                 events.append(_event(EVENT_FAILSAFE_ON))
+                b.rgb, b.buzzer = (0, 0, 0), 0       # göstergeler her modda kapanır
                 if b.mode == MODE_MANUAL:
                     b.led = b.fan = 0
             if b.mode == MODE_AUTO:
@@ -430,7 +438,24 @@ class FakeArduino:
             with self._board_lock:
                 self._board.rate_hz = float(rate)
             return None
-        return REASON_UNKNOWN_COMMAND                # RGB dahil: bu kartta yapılmadı
+        if name == "RGB":                              # bilgisayarın göstergesi: her modda
+            if len(values) != 3 or not all(_INT_RE.fullmatch(v) for v in values):
+                return REASON_BAD_VALUE
+            rgb = tuple(int(v) for v in values)
+            if max(rgb) > PWM_MAX:
+                return REASON_OUT_OF_RANGE
+            with self._board_lock:
+                self._board.rgb = rgb
+            return None
+        if name == "BUZ":
+            if len(values) != 1 or not _INT_RE.fullmatch(values[0]):
+                return REASON_BAD_VALUE
+            if int(values[0]) > 1:
+                return REASON_OUT_OF_RANGE
+            with self._board_lock:
+                self._board.buzzer = int(values[0])
+            return None
+        return REASON_UNKNOWN_COMMAND
 
     def _apply_thr(self, values: tuple[str, ...]) -> int | None:
         """THR,T,açma,kapama (sıcaklık; açma > kapama) ya da THR,L,açma,kapama (ışık; açma < kapama)."""

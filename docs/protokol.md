@@ -142,7 +142,7 @@ Bir durum **değiştiğinde bir kez** gönderilir (sürekli tekrarlanmaz). Biçi
 
 Örnekler: `$E,12,ECHO_TIMEOUT*43` · `$E,20,FAILSAFE_ON*0A` · `$E,21,FAILSAFE_OFF*45`
 
-**Güvenli durum nedir?** Kablo çıkarsa ya da bilgisayar programı kapanırsa Arduino komut alamaz. Fan açık kalıp kontrolsüz çalışmasın diye Arduino 3 saniye sonra **manuel moddaysa fanı ve LED'i kapatır.** Otomatik moddaysa zaten kendi kuralıyla çalıştığı için devam eder.
+**Güvenli durum nedir?** Kablo çıkarsa ya da bilgisayar programı kapanırsa Arduino komut alamaz. Fan açık kalıp kontrolsüz çalışmasın diye Arduino 3 saniye sonra **manuel moddaysa fanı ve LED'i kapatır.** Otomatik moddaysa zaten kendi kuralıyla çalıştığı için devam eder. RGB LED ve buzzer bilgisayarın göstergeleridir: **her modda** kapanır (bilgisayar yokken gösterdikleri eskidir).
 **Güvenli durumdan çıkınca** fan ve LED kapalı kalır, eski değerlerine kendiliğinden dönmez. Ekran gerçek durumu veri mesajından gösterir; kullanıcı isterse yeniden açar.
 
 #### `$P`: Ping cevabı
@@ -163,7 +163,8 @@ Komut numarası 1'den başlar, her komutta 1 artar (65535'ten sonra yeniden 1). 
 | `THR` | `T`, açma, kapama | `$C,10,THR,T,30.0,28.0*7D` | Otomatik modda **fan kuralı** (aşağıda) |
 | `THR` | `L`, açma, kapama | `$C,11,THR,L,20,30*6C` | Otomatik modda **LED kuralı** (aşağıda) |
 | `RATE` | 1–100 | `$C,12,RATE,50*6B` | Veri mesajının saniyede kaç kez gönderileceği |
-| `RGB` | kırmızı, yeşil, mavi (her biri 0–255) | `$C,13,RGB,255,0,0*08` | **İsteğe bağlı** renkli durum LED'i. Arduino'da yapılmadıysa `ERR,1` döner |
+| `RGB` | kırmızı, yeşil, mavi (her biri 0–255) | `$C,13,RGB,255,0,0*08` | **İsteğe bağlı** renkli durum LED'i. Her modda kabul edilir. Arduino'da yapılmadıysa `ERR,1` döner |
+| `BUZ` | `0` ya da `1` | `$C,14,BUZ,1*16` | **İsteğe bağlı** aktif buzzer: 1 öter, 0 susar. Her modda kabul edilir. Arduino'da yapılmadıysa `ERR,1` döner |
 
 **Otomatik kurallar (`THR`) nasıl çalışır?**
 - **Fan kuralı (`T`, sıcaklık):** `$C,10,THR,T,30.0,28.0` → sıcaklık **30,0 °C veya üstüne** çıkınca fan tam hızda açılır; **28,0 °C veya altına** inince kapanır. Açma değeri kapamadan **büyük** olmalı.
@@ -203,6 +204,7 @@ Bilgisayar, ölçüm yapmadığı zamanlarda bile **en az saniyede bir** ping (y
 |---|---|
 | Mod | Manuel (`M`) |
 | LED, fan | Kapalı (0, 0) |
+| RGB LED, buzzer (isteğe bağlı) | Kapalı |
 | Veri gönderim hızı | Saniyede 20 |
 | Fan kuralı (`THR,T`) | 30,0 °C'de aç, 28,0 °C'de kapat |
 | LED kuralı (`THR,L`) | %20'de yak, %30'da söndür |
@@ -284,3 +286,4 @@ uint8_t checksum(const char *body) {      // '$' ile '*' arası
 | 1 (açıklama) | 2026-12-17 | Ping numarasının aralığı yazıldı (0–4294967295, 5.2): bilgisayar ve sahte Arduino zaten böyle çalışıyordu; Arduino kodu 65535'te kesiyordu, düzeltildi. Mesaj biçimi değişmedi | — |
 | 1 (açıklama) | 2026-12-18 | Bölüm 10 mesafe ölçümü koda uyduruldu: yankı `micros()` ile ölçülüyor, `pulseIn` kullanılmıyor (Faz 7'de değişmişti, belge eski kalmıştı). Mesaj biçimi ve davranış değişmedi | — |
 | 1 (açıklama) | 2026-12-18 | Bölüm 10'a analog okuma kuralı eklendi (iki kez oku, ilkini at): gerçek kartta sıcaklık kanal değişimi yüzünden oynuyordu. Mesaj biçimi değişmedi | — |
+| 1 (ekleme) | 2026-12-19 | İsteğe bağlı `BUZ` komutu eklendi (5.2); `RGB` ve `BUZ` her modda kabul edilir, güvenli durumda her modda ve açılışta kapalıdır (5.1, 7). Arduino kodu ikisini de uyguluyor. Sürüm numarası değişmedi: yeni komutu bilmeyen kart `ERR,1` döner, eski mesajların biçimi aynı | — |

@@ -16,7 +16,7 @@ Bu belge devreyi kuracak kişi içindir: hangi parçanın hangi pine bağlandı�
 
 **Fan sürücüsü:** Kod L9110 modülüne göre ayarlıdır (`FAN_DRIVER_L9110 = true`). MOSFET modülü kullanılacaksa bu sabit `false` yapılır. O durumda yalnız D5 modülün SIG girişine bağlanır, D4 boş kalır.
 
-**Kodda henüz kullanılmayan isteğe bağlı parçalar** (bağlam paketinde pinleri ayrılmış): LDR 2 → A2 (LED'den ışık sensörüne geçen süreyi ölçmek için), RGB LED → D9/D10/D11, aktif buzzer → D12. Bunlar bağlanmazsa programın çalışması etkilenmez.
+**İsteğe bağlı parçalar:** RGB LED → D9/D10/D11 (ortak katot; `RGB` komutu) ve aktif buzzer → D12 (`BUZ` komutu) kodda var (2026-12-19). LDR 2 → A2 kodda kullanılmıyor. Bunlar bağlanmazsa programın çalışması etkilenmez.
 
 ## 2. Bağlantı şeması
 ```

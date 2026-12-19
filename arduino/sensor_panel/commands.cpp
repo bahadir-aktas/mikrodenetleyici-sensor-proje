@@ -89,6 +89,28 @@ static uint8_t applyThreshold(const IncomingLine &in) {
   return REASON_BAD_VALUE;
 }
 
+// RGB,kırmızı,yeşil,mavi (her biri 0-255) ve BUZ,0|1: bilgisayarın göstergeleri, her modda kabul.
+static uint8_t applyRgb(const IncomingLine &in) {
+  uint32_t v[3];
+  if (in.tooManyFields || in.count != 6) return REASON_BAD_VALUE;
+  for (uint8_t i = 0; i < 3; i++) {
+    if (!parseDigits(in.fields[3 + i], v[i])) return REASON_BAD_VALUE;
+  }
+  for (uint8_t i = 0; i < 3; i++) {
+    if (v[i] > PWM_MAX) return REASON_OUT_OF_RANGE;
+  }
+  setRgb((uint8_t)v[0], (uint8_t)v[1], (uint8_t)v[2]);
+  return ACK_OK;
+}
+
+static uint8_t applyBuzzer(const IncomingLine &in) {
+  uint32_t on;
+  if (in.tooManyFields || in.count != 4 || !parseDigits(in.fields[3], on)) return REASON_BAD_VALUE;
+  if (on > BUZZER_MAX) return REASON_OUT_OF_RANGE;
+  setBuzzer(on == 1);
+  return ACK_OK;
+}
+
 // RATE: saniyede 1-100 veri mesajı.
 static uint8_t applyRate(const IncomingLine &in) {
   uint32_t hz;
@@ -105,7 +127,9 @@ static uint8_t applyCommand(const IncomingLine &in) {
   if (strcmp(name, "MODE") == 0) return applyMode(in);
   if (strcmp(name, "THR") == 0) return applyThreshold(in);
   if (strcmp(name, "RATE") == 0) return applyRate(in);
-  return REASON_UNKNOWN_COMMAND;                   // RGB (isteğe bağlı) bu kartta yok
+  if (strcmp(name, "RGB") == 0) return applyRgb(in);
+  if (strcmp(name, "BUZ") == 0) return applyBuzzer(in);
+  return REASON_UNKNOWN_COMMAND;
 }
 
 // $C,<numara>,<AD>,<değerler>: alanlar doğruysa uygular ve onaylar.

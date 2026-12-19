@@ -12,6 +12,8 @@ void setLed(uint8_t value);
 void setFan(uint8_t value);
 uint8_t ledValue();
 uint8_t fanValue();
+void setRgb(uint8_t r, uint8_t g, uint8_t b);   // durum LED'i; her modda (bilgisayarın göstergesi)
+void setBuzzer(bool on);                       // aktif buzzer; her modda
 char currentMode();                         // MODE_MANUAL ya da MODE_AUTO
 void setMode(char value, const SensorReadings &now);   // otomatiğe geçince kural hemen uygulanır
 
