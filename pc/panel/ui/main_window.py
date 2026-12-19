@@ -32,6 +32,9 @@ from panel.alarms import SENSORS, AlarmState, AlarmTracker, Threshold
 from panel.blocking_reader import BlockingWorker
 from panel.commands import CommandResult, CommandTracker
 from panel.indicators import INDICATOR_COMMANDS, REASON_UNKNOWN_COMMAND, Indicators
+from panel.led_ldr import RATE_HZ as LDR_RATE_HZ
+from panel.led_ldr import TRIALS as LDR_TRIALS
+from panel.led_ldr import LedLdrMeter
 from panel.measure import (
     PING_METHOD,
     ClockSync,
@@ -45,7 +48,7 @@ from panel.measure import (
     summarize,
     write_csv,
 )
-from panel.protocol import AckMsg, DataMsg, EventMsg, HelloMsg
+from panel.protocol import MODE_MANUAL, AckMsg, DataMsg, EventMsg, HelloMsg
 from panel.reader import CLOSED, CONNECTED, CONNECTING, LOST, SerialWorker, start_worker, stop_worker
 from panel.recorder import DataRecorder
 from panel.settings import load_settings, save_settings
@@ -99,6 +102,7 @@ CLOCK_WAIT_TEXT = "saat eşitleniyor (ilk ping cevabı bekleniyor)"
 NOT_CONNECTED_TEXT = "Bağlı değil"          # elle kapatınca sensör satırları (hata sayılmaz)
 BOARD_RESTART_LOG = ("Arduino yeniden başladı: mod Manuel'e döndü, LED ve fan kapandı; "
                      "kurallar yeniden gönderildi")
+LDR_NEEDS_MANUAL = "Otomatik modda ölçülemez (LED'i kural yönetir): önce Manuel'e geçin"
 NOT_CONNECTED_MEASURE = "Bağlı değil: ölçüm yapılamadı"
 SIMULATED_PREFIXES = ("socket://", "rfc2217://")    # sahte / sanal Arduino / Wokwi
 NOTE_SIMULATED = "gerçek kart değil (sahte/sanal Arduino): sayılar geçici, gerçek kart ölçümü Faz 9'da"
@@ -154,6 +158,9 @@ class MainWindow(QMainWindow):
         self._age_uncertainty_ms: float | None = None      # son saat farkı tahmininin belirsizliği
         self.loop_lag = LoopLagMeter(parent=self)          # olay döngüsü gecikmesi (MIM-01)
         self.ping_meter: PingMeter | None = None           # son "Ölç" (OLC-01)
+        self.led_ldr: LedLdrMeter | None = None            # son "LED → LDR ölç" (OLC-06)
+        self._ldr_active = False
+        self._ldr_clock = time.perf_counter                # LED 255 gönderim anı (testte değiştirilir)
         self.ping_count = PING_COUNT
         self._ping_worker: SerialWorker | None = None      # süren ölçümün bağlı olduğu okuyucu
         self._url = ""
@@ -208,6 +215,7 @@ class MainWindow(QMainWindow):
         self.auto_rules.changed.connect(self._on_auto_rules)
         self.measure_panel.measure_requested.connect(self.start_ping_measurement)
         self.measure_panel.save_requested.connect(self._ask_save_measurements)
+        self.measure_panel.ldr_requested.connect(lambda: self.start_led_ldr_measurement())
         self.timer = QTimer(self)
         self.timer.setInterval(REDRAW_MS)
         # Kaba zamanlayıcı Windows'ta 15,6 ms adıma yuvarlar: 33 ms → ≈47 ms (≈21 FPS, hedef ≥ 25)
@@ -429,6 +437,8 @@ class MainWindow(QMainWindow):
             self.clock.reset()                          # yeni bağlantıda kart yeniden başlamış olabilir
             self._age_pending.clear()
             self.indicators.reset()
+            if self._ldr_active:
+                self._ldr_send(self.led_ldr.cancel("Bağlantı kesildi: ölçüm yarıda kaldı"))
         if state == CLOSED:
             self.connection.set_connected(False)
             self._gap_logged = False                    # kapatınca "veri gelmiyor" sayılmaz
@@ -455,6 +465,8 @@ class MainWindow(QMainWindow):
             self._age_pending.append((msg.millis, t_arrival))   # yaşı ilk çizildiğinde ölçülür
             if self.recorder is not None:
                 self.recorder.add(msg, t_arrival)        # yalnız belleğe; diske toplu yazılır
+            if self._ldr_active:
+                self._ldr_send(self.led_ldr.on_data(msg.light, t_arrival))
 
     @Slot(float, float, int)
     def on_clock_sample(self, t_send: float, t_recv: float, millis: int) -> None:
@@ -639,6 +651,8 @@ class MainWindow(QMainWindow):
                 self._update_indicators(last.mode)
         for result in self.tracker.expire(now):
             self._show_command_result(result)
+        if self._ldr_active:
+            self._ldr_send(self.led_ldr.tick(now))
         self.errors.set_counters(self.state.counters, self.tracker.unacked)
         self._log_counts(now)
         self._flush_recording(now)
@@ -650,6 +664,45 @@ class MainWindow(QMainWindow):
 
     # --- Ölçümler (OLC-01..04) ------------------------------------------------------------------
     @Slot()
+    # --- LED → LDR fiziksel gecikme (Faz 9A M4; G63 / OLC-06) ---------------------------------
+    def start_led_ldr_measurement(self, trials: int = LDR_TRIALS, now: float | None = None) -> None:
+        """Veri hızı 100 Hz'e alınır, LED 20 kez yakılır; bitince seçili hıza dönülür."""
+        if self._ldr_active:
+            return
+        if self._status != CONNECTED or self._worker is None:
+            self.measure_panel.set_text("led_ldr", NOT_CONNECTED_MEASURE)
+            return
+        last = self.state.last
+        if last is None or last.mode != MODE_MANUAL:
+            self.measure_panel.set_text("led_ldr", LDR_NEEDS_MANUAL)
+            return
+        now = time.perf_counter() if now is None else now
+        self.led_ldr = LedLdrMeter(trials=trials)
+        self._ldr_active = True
+        self.measure_panel.set_ldr_measuring(True)
+        self.measure_panel.set_text("led_ldr", "ölçülüyor… (LDR LED'e bakıyor olmalı)")
+        self.event_log.add("LED → LDR ölçümü başladı")
+        self.send_command("RATE", LDR_RATE_HZ, quiet=True)
+        self._ldr_send(self.led_ldr.start(now))
+
+    def _ldr_send(self, commands: list[tuple]) -> None:
+        for name, *values in commands:
+            t_sent = self._ldr_clock()                      # yazmadan hemen önce (veri gelişiyle aynı saat)
+            self.send_command(name, *values, quiet=True)
+            if values == [255]:
+                self.led_ldr.led_on_sent(t_sent)
+        if self._ldr_active and self.led_ldr.done:
+            self._finish_led_ldr()
+
+    def _finish_led_ldr(self) -> None:
+        self._ldr_active = False
+        meter = self.led_ldr
+        if self._status == CONNECTED:
+            self.send_command("RATE", self.commands.selected_rate(), quiet=True)   # seçili hıza dön
+        self.measure_panel.set_ldr_measuring(False)
+        self.measure_panel.set_text("led_ldr", meter.result_text())
+        self.event_log.add(f"LED → LDR ölçümü {'bitti' if meter.ok else 'durdu'}: {meter.result_text()}")
+
     def start_ping_measurement(self) -> None:
         """ping_count kadar ping gönderip gidiş-dönüş süresini ölçer; bitince panele yazar."""
         worker = self._worker
@@ -727,6 +780,7 @@ class MainWindow(QMainWindow):
             "cizim_arasi_ms": self.frames.intervals.items(),
             "olay_dongusu_ms": self.loop_lag.log.items(),
             "veri_yasi_ms": self.data_age.items(),
+            "led_ldr_ms": self.led_ldr.items() if self.led_ldr is not None else [],
         }
         series.update(extra_series or {})
         write_csv(path, series, conditions)

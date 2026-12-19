@@ -40,6 +40,7 @@ const ECHO_BIT = 0;                  // D8 = PB0 (HC-SR04 ECHO)
 const ECHO_START_DELAY_US = 250;     // tetikten sonra yankı darbesinin başlaması (HC-SR04 ses patlaması)
 const US_PER_CM = 58;                // HC-SR04 veri sayfası: süre(µs) = mesafe(cm) × 58
 const MAX_VOLT = 5;
+const LDR_STEP_CYCLES = 8_000;      // ışık modeli 0,5 ms'de bir güncellenir (LED → LDR, Faz 9A M4)
 // Port açılınca gerçek Uno önce önyükleyicide bekler (≈1 sn), program sonra başlar. Burada kısaltılmış
 // bir bekleme var: pySerial socket:// açılışta giriş tamponunu boşaltır; kart hemen yazarsa açılış
 // satırı ($H) o boşaltmaya denk gelip kaybolabiliyordu (Faz 7 M1).
@@ -48,7 +49,11 @@ const BOOT_DELAY_MS = 300;
 // Sensör senaryosu: yeniden başlamada korunur (kart resetlenince sensörler aynı kalır).
 // Varsayılanlar: 25 °C (LM35 0,25 V), orta ışık (2,5 V), 100 cm, yankı var.
 // mesafe_sicrama_cm: yalnız bir sonraki ölçümde kullanılır, sonra silinir (tek örnekli sıçrama, filtre testi).
-const sensors = { a0_volt: 0.25, a1_volt: 2.5, a2_volt: 2.5, mesafe_cm: 100, yanki: true, mesafe_sicrama_cm: null };
+// led_isik: null ya da {karanlik_volt, aydinlik_volt, tau_ms}: LDR (A1) LED'e (D6) bakıyor; A1 gerilimi
+// LED parlaklığına göre karanlık → aydınlık arasında, tau_ms zaman sabitiyle (birinci derece) değişir.
+// Açıkken a1_volt kullanılmaz (LED → LDR gecikme ölçümü, Faz 9A M4; LDR yükselişi tipik ≈20 ms).
+const sensors = { a0_volt: 0.25, a1_volt: 2.5, a2_volt: 2.5, mesafe_cm: 100, yanki: true, mesafe_sicrama_cm: null,
+                  led_isik: null };
 
 function parseArgs(argv) {
   const args = { hex: null, seri: DEFAULT_SERIAL_PORT, kontrol: DEFAULT_CONTROL_PORT };
@@ -102,13 +107,31 @@ function createMachine() {
   patchUsartRxLoss(cpu, m.usart);
   applyAnalogInputs(m);
   attachUltrasonic(m);
+  attachLdrModel(m);
   return m;
 }
 
 function applyAnalogInputs(m) {
   m.adc.channelValues[0] = sensors.a0_volt;
-  m.adc.channelValues[1] = sensors.a1_volt;
+  m.adc.channelValues[1] = sensors.led_isik ? (m.ldrVolt ?? sensors.led_isik.karanlik_volt) : sensors.a1_volt;
   m.adc.channelValues[2] = sensors.a2_volt;
+}
+
+// LED → LDR modeli: her LDR_STEP_CYCLES'ta A1 gerilimi hedefe (LED parlaklığıyla orantılı) üstel yaklaşır.
+function attachLdrModel(m) {
+  const step = () => {
+    const model = sensors.led_isik;
+    if (model) {
+      const level = pwmValue(timer0Config, 'A', m.portD, 6, m) / 255;   // D6 = OC0A
+      const target = model.karanlik_volt + (model.aydinlik_volt - model.karanlik_volt) * level;
+      const current = m.ldrVolt ?? model.karanlik_volt;
+      const dtMs = LDR_STEP_CYCLES / (CLOCK_HZ / 1000);
+      m.ldrVolt = current + (target - current) * (1 - Math.exp(-dtMs / model.tau_ms));
+      m.adc.channelValues[1] = m.ldrVolt;
+    }
+    m.cpu.addClockEvent(step, LDR_STEP_CYCLES);
+  };
+  m.cpu.addClockEvent(step, LDR_STEP_CYCLES);
 }
 
 // HC-SR04 modeli: TRIG (D7) düşen kenarında, yankı açıksa ECHO (D8) mesafe × 58 µs yüksek kalır.
@@ -189,10 +212,10 @@ function isHigh(port, bit) {
 
 // analogWrite değeri: pin zamanlayıcıya bağlıysa karşılaştırma yazmacı (OCR), değilse
 // (analogWrite 0 ve 255 pini düz LOW/HIGH yapar) pinin dijital durumu 0 / 255.
-function pwmValue(timerConfig, channel, port, bit) {
-  const tccra = machine.cpu.data[timerConfig.TCCRA];
+function pwmValue(timerConfig, channel, port, bit, m = machine) {
+  const tccra = m.cpu.data[timerConfig.TCCRA];
   const connected = channel === 'A' ? tccra & TCCRA_COMA1 : tccra & TCCRA_COMB1;
-  if (connected) return machine.cpu.data[channel === 'A' ? timerConfig.OCRA : timerConfig.OCRB];
+  if (connected) return m.cpu.data[channel === 'A' ? timerConfig.OCRA : timerConfig.OCRB];
   return isHigh(port, bit) ? 255 : 0;
 }
 
@@ -215,7 +238,14 @@ function pinSnapshot() {
 function applySensorSettings(message) {
   for (const [key, value] of Object.entries(message)) {
     if (!(key in sensors)) throw new Error(`bilinmeyen istek: ${key}`);
-    if (key === 'yanki') {
+    if (key === 'led_isik') {
+      if (value !== null) {
+        const ok = typeof value === 'object'
+          && ['karanlik_volt', 'aydinlik_volt'].every((k) => typeof value[k] === 'number' && value[k] >= 0 && value[k] <= MAX_VOLT)
+          && typeof value.tau_ms === 'number' && value.tau_ms > 0;
+        if (!ok) throw new Error('led_isik null ya da {karanlik_volt, aydinlik_volt (0–5 V), tau_ms > 0} olmalı');
+      }
+    } else if (key === 'yanki') {
       if (typeof value !== 'boolean') throw new Error('yanki true/false olmalı');
     } else if (key === 'mesafe_cm' || key === 'mesafe_sicrama_cm') {
       if (!(typeof value === 'number' && value > 0)) throw new Error(`${key} pozitif sayı olmalı`);
@@ -224,6 +254,7 @@ function applySensorSettings(message) {
     }
   }
   Object.assign(sensors, message);
+  if ('led_isik' in message) machine.ldrVolt = null;   // model yeniden karanlıktan başlar
   applyAnalogInputs(machine);
   return { tamam: true };
 }

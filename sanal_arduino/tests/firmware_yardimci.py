@@ -21,7 +21,8 @@ from panel.protocol import AckMsg, DataMsg, EventMsg, ProtocolError, checksum, p
 BAUD = 115200
 READ_TIMEOUT_S = 0.5
 # Köprünün varsayılan sensör senaryosu: 25 °C, %50 ışık, 100 cm, yankı var.
-DEFAULT_SENSORS = {"a0_volt": 0.25, "a1_volt": 2.5, "a2_volt": 2.5, "mesafe_cm": 100, "yanki": True}
+DEFAULT_SENSORS = {"a0_volt": 0.25, "a1_volt": 2.5, "a2_volt": 2.5, "mesafe_cm": 100, "yanki": True,
+                   "led_isik": None}
 
 
 def open_port(device) -> serial.SerialBase:

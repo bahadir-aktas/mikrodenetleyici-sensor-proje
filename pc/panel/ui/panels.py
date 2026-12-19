@@ -596,8 +596,10 @@ MEASURE_ROWS = {
     "loop": "Olay döngüsü",
     "rate": "Veri hızı (ölçülen)",
     "age": "Veri yaşı (ölçüm → ekran)",
+    "led_ldr": "LED → LDR (fiziksel tur)",
 }
 HIST_BAR_COLOR = (70, 130, 180)
+LDR_BUTTON_TEXT = "LED → LDR ölç"
 
 
 class MeasurePanel(QFrame):
@@ -605,6 +607,7 @@ class MeasurePanel(QFrame):
 
     measure_requested = Signal()
     save_requested = Signal()
+    ldr_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -621,9 +624,14 @@ class MeasurePanel(QFrame):
         self.measure_button.setToolTip("1000 ping gönderip gidiş-dönüş süresini ölçer (≈5 sn)")
         self.save_button = QPushButton("CSV'ye kaydet")
         self.measure_button.clicked.connect(self.measure_requested)
+        self.ldr_button = QPushButton(LDR_BUTTON_TEXT)
+        self.ldr_button.setToolTip("LDR LED'e bakacak şekilde yerleştirilir; LED 20 kez yakılıp "
+                                   "ışığın ekrana gelme süresi ölçülür (≈15 sn, veri hızı 100 Hz)")
+        self.ldr_button.clicked.connect(self.ldr_requested)
         self.save_button.clicked.connect(self.save_requested)
         buttons = QHBoxLayout()
         buttons.addWidget(self.measure_button)
+        buttons.addWidget(self.ldr_button)
         buttons.addWidget(self.save_button)
         layout.addLayout(buttons, len(MEASURE_ROWS), 0, 1, 2)
         # Çizimler arası süre dağılımı (OLC-03), son 60 sn
@@ -655,6 +663,10 @@ class MeasurePanel(QFrame):
 
     def text(self, key: str) -> str:
         return self._values[key].text()
+
+    def set_ldr_measuring(self, measuring: bool) -> None:
+        self.ldr_button.setEnabled(not measuring)
+        self.ldr_button.setText("Ölçülüyor…" if measuring else LDR_BUTTON_TEXT)
 
     def set_measuring(self, measuring: bool) -> None:
         self.measure_button.setEnabled(not measuring)
