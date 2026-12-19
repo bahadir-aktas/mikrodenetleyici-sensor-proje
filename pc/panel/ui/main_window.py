@@ -95,6 +95,9 @@ HIST_BINS = 20                      # ekrandaki dağılım grafiğinin kutu say�
 MEASURE_TEXT_S = 0.5                # ölçüm paneli yazılarının yenilenme aralığı
 AGE_PENDING_MAX = 1000              # yaşı ölçülmeyi bekleyen en çok mesaj (100 Hz'de 10 sn)
 CLOCK_WAIT_TEXT = "saat eşitleniyor (ilk ping cevabı bekleniyor)"
+NOT_CONNECTED_TEXT = "Bağlı değil"          # elle kapatınca sensör satırları (hata sayılmaz)
+BOARD_RESTART_LOG = ("Arduino yeniden başladı: mod Manuel'e döndü, LED ve fan kapandı; "
+                     "kurallar yeniden gönderildi")
 NOT_CONNECTED_MEASURE = "Bağlı değil: ölçüm yapılamadı"
 SIMULATED_PREFIXES = ("socket://", "rfc2217://")    # sahte / sanal Arduino / Wokwi
 NOTE_SIMULATED = "gerçek kart değil (sahte/sanal Arduino): sayılar geçici, gerçek kart ölçümü Faz 9'da"
@@ -422,6 +425,7 @@ class MainWindow(QMainWindow):
             self.errors.set_failsafe(False)            # yeni açılan kart güvenli durumda değil
             self._info_label.setText(f"Arduino yazılımı {msg.fw} · protokol {msg.proto}")
             if self._status == CONNECTED:              # bağlıyken yeniden başladı: kurallar sıfırlandı
+                self.event_log.add(BOARD_RESTART_LOG)  # çoğu zaman besleme düşmesi (Faz 9 B8)
                 self.send_board_setup()                # (bağlanırken gelen "hazırım"da CONNECTED'da gider)
 
     @Slot(object, float)
@@ -722,7 +726,9 @@ class MainWindow(QMainWindow):
             value = getattr(last, name)
             error = errors[name] or stale
             gauge.set_value(value, error)
-            if stale:
+            if stale and self._status == CLOSED:      # elle kapatıldı: hata değil
+                self.errors.set_sensor(name, NOT_CONNECTED_TEXT, False, neutral=True)
+            elif stale:
                 self.errors.set_sensor(name, "HATA: veri gelmiyor", True)
             else:
                 self.errors.set_sensor(name, "HATA: ölçülemiyor" if errors[name] else "sağlam", errors[name])

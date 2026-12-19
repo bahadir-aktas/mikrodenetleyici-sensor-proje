@@ -531,6 +531,7 @@ class ErrorPanel(QFrame):
         layout = QGridLayout(self)
         layout.addWidget(_title("Hatalar"), 0, 0, 1, 2)
         self._sensors: dict[str, QLabel] = {}
+        self._sensor_errors: dict[str, bool] = {}
         row = 1
         for name, info in SENSORS.items():
             label = QLabel(NO_VALUE)
@@ -549,10 +550,13 @@ class ErrorPanel(QFrame):
         layout.addWidget(QLabel("Arduino güvenli durum"), row, 0)
         layout.addWidget(self._failsafe, row, 1)
 
-    def set_sensor(self, name: str, text: str, error: bool) -> None:
+    def set_sensor(self, name: str, text: str, error: bool, neutral: bool = False) -> None:
+        """neutral: hata da sağlam da değil (bağlı değilken gri)."""
         label = self._sensors[name]
         label.setText(text)
-        label.setStyleSheet(f"QLabel {{ color: {ERROR_COLOR if error else OK_COLOR}; }}")
+        self._sensor_errors[name] = error
+        color = NEUTRAL_COLOR if neutral else (ERROR_COLOR if error else OK_COLOR)
+        label.setStyleSheet(f"QLabel {{ color: {color}; }}")
 
     def set_counters(self, counters: dict, unacked: int) -> None:
         for key, label in self._counters.items():
@@ -565,6 +569,9 @@ class ErrorPanel(QFrame):
 
     def sensor_text(self, name: str) -> str:
         return self._sensors[name].text()
+
+    def sensor_is_error(self, name: str) -> bool:
+        return self._sensor_errors.get(name, False)
 
     def counter_text(self, key: str) -> str:
         return self._counters[key].text()

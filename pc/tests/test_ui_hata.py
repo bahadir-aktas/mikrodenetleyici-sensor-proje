@@ -21,7 +21,9 @@ def test_sensor_error_only_on_failed_sensor(win: MainWindow) -> None:
 
 
 def test_no_update_for_2_s_marks_all_sensors(win: MainWindow) -> None:
-    """HAT-01: 2 sn güncelleme yoksa sensörler hata ("veri gelmiyor")."""
+    """HAT-01: bağlıyken 2 sn güncelleme yoksa sensörler hata ("veri gelmiyor")."""
+    from panel.reader import CONNECTED
+    win.on_status(CONNECTED)
     win.on_data(_data(1), 5.0)
     win.refresh(now=6.9)
     assert not win.gauges["temp"].has_error()
@@ -70,3 +72,39 @@ def test_event_log_has_time_and_is_bounded(win: MainWindow) -> None:
     assert len(entries) == EVENT_LOG_MAX
     assert entries[-1].endswith(f"olay {EVENT_LOG_MAX + 4}")
     assert entries[-1][2] == ":" and entries[-1][5] == ":"     # SS:DD:ss başta
+
+
+# --- Faz 9A M1: bağlantı kapatılınca "Bağlı değil", kart yeniden başlayınca olay ---------------
+
+def test_closed_shows_not_connected_instead_of_no_data(win: MainWindow) -> None:
+    """Elle kapatınca sensör satırları "Bağlı değil" yazar (hata değil); kopunca yine hata."""
+    from panel.reader import CLOSED, CONNECTED
+    win.on_status(CONNECTED)
+    win.on_data(_data(1), 5.0)
+    win.on_status(CLOSED)
+    win.refresh(now=10.0)
+    assert win.errors.sensor_text("temp") == "Bağlı değil"
+    assert not win.errors.sensor_is_error("temp")
+
+
+def test_lost_still_shows_no_data_error(win: MainWindow) -> None:
+    from panel.reader import CONNECTED
+    win.on_status(CONNECTED)
+    win.on_data(_data(1), 5.0)
+    win.on_status(LOST)
+    win.refresh(now=10.0)
+    assert win.errors.sensor_text("temp") == "HATA: veri gelmiyor"
+    assert win.errors.sensor_is_error("temp")
+
+
+def test_board_restart_while_connected_is_logged(win: MainWindow) -> None:
+    """Bağlıyken gelen ikinci "hazırım": kart yeniden başladı (ör. besleme düştü)."""
+    from panel.protocol import HelloMsg
+    from panel.reader import CONNECTED
+    win.on_hello(HelloMsg(1, "0.1.0"))            # bağlanırken gelen ilk "hazırım": olay yok
+    win.on_status(CONNECTED)
+    before = len(win.event_log.entries())
+    assert not any("yeniden başladı" in e for e in win.event_log.entries())
+    win.on_hello(HelloMsg(1, "0.1.0"))
+    new = win.event_log.entries()[before:]
+    assert any("Arduino yeniden başladı" in e and "Manuel" in e for e in new)
