@@ -9,7 +9,7 @@ from __future__ import annotations
 import time
 
 import pyqtgraph as pg
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -38,6 +38,7 @@ ARDUINO_HINTS = ("CH340", "ARDUINO", "USB")   # port açıklamasında geçerse v
 RATE_CHOICES = [10, 20, 50, 100]              # KMT-05 / OLC-08 ölçüm serisi
 DEFAULT_RATE_HZ = 20                         # Arduino açılışta (protokol bölüm 6)
 SLIDER_HOLD_S = 0.5                         # gönderimden sonra kaydırıcı bu kadar gerçek duruma eşitlenmez
+DRAG_INTERVAL_S = 0.1                       # sürüklerken en çok 10 komut/sn (Faz 9A M5)
 
 GAUGE_STYLE = ("QFrame#gauge {{ border: 2px solid {color}; border-radius: 8px; background: {bg}; }}")
 GAUGE_OK_COLOR = "#cccccc"
@@ -376,7 +377,8 @@ class AutoRulePanel(QFrame):
 class CommandPanel(QFrame):
     """LED ve fan: Kapat / Aç düğmesi + kaydırıcı; mod: Manuel / Otomatik (KMT-01, KMT-04).
 
-    Kaydırıcı sürüklenirken komut gönderilmez; bırakınca (ya da klavyeyle değişince) bir kez.
+    Kaydırıcı sürüklenirken canlı komut gider, en çok DRAG_INTERVAL_S'de bir (ilk değer hemen,
+    araya düşen son değer süre dolunca); bırakınca son değer kesin gider. Klavyeyle değişince bir kez.
     Kullanıcı dokunmuyorken kaydırıcı Arduino'nun bildirdiği gerçek değeri gösterir (sync_actual).
     Son komutun sonucu (uygulandı / uygulanmadı / onay yok) altta görünür (KMT-03).
     """
@@ -389,6 +391,10 @@ class CommandPanel(QFrame):
         layout = QGridLayout(self)
         self._hold_until = {"LED": 0.0, "FAN": 0.0}   # bu ana kadar gerçek duruma eşitleme yok
         self._actual = {"LED": 0, "FAN": 0}            # Arduino'nun bildirdiği son değer
+        self._clock = time.perf_counter                # testler sahte saat koyar
+        self._drag_sent_at = {"LED": float("-inf"), "FAN": float("-inf")}
+        self._drag_pending: dict[str, int | None] = {"LED": None, "FAN": None}
+        self._drag_timers: dict[str, QTimer] = {}
         layout.addWidget(_title("Komutlar"), 0, 0, 1, 4)
         self.led_off_button, self.led_on_button, self.led_slider, self._led_value = \
             self._actuator_row(layout, 1, "LED", "LED")
@@ -446,8 +452,12 @@ class CommandPanel(QFrame):
         off_button.clicked.connect(lambda: self._set_level(command, slider, 0))
         on_button.clicked.connect(lambda: self._set_level(command, slider, PWM_MAX))
         slider.valueChanged.connect(lambda v: value.setText(str(v)))
-        slider.valueChanged.connect(lambda v: None if slider.isSliderDown() else self._emit(command, v))
-        slider.sliderReleased.connect(lambda: self._emit(command, slider.value()))
+        slider.valueChanged.connect(lambda v: self._on_slider_value(command, slider, v))
+        slider.sliderReleased.connect(lambda: self._on_slider_released(command, slider))
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.timeout.connect(lambda: self._flush_drag(command, slider))
+        self._drag_timers[command] = timer
         layout.addWidget(QLabel(label), row, 0)
         buttons = QHBoxLayout()
         buttons.addWidget(off_button)
@@ -456,6 +466,35 @@ class CommandPanel(QFrame):
         layout.addWidget(slider, row, 2)
         layout.addWidget(value, row, 3)
         return off_button, on_button, slider, value
+
+    def _on_slider_value(self, command: str, slider: QSlider, value: int) -> None:
+        if not slider.isSliderDown():
+            self._emit(command, value)          # klavye / tıklama: bir kez
+            return
+        wait = self._drag_sent_at[command] + DRAG_INTERVAL_S - self._clock()
+        if wait <= 0:
+            self._send_drag(command, value)
+            return
+        self._drag_pending[command] = value     # süre dolunca en son değer gider
+        timer = self._drag_timers[command]
+        if not timer.isActive():
+            timer.start(max(1, round(wait * 1000)))
+
+    def _flush_drag(self, command: str, slider: QSlider) -> None:
+        value = self._drag_pending[command]
+        if value is not None and slider.isSliderDown():
+            self._send_drag(command, value)
+
+    def _send_drag(self, command: str, value: int) -> None:
+        self._drag_pending[command] = None
+        self._drag_sent_at[command] = self._clock()
+        self._emit(command, value)
+
+    def _on_slider_released(self, command: str, slider: QSlider) -> None:
+        self._drag_timers[command].stop()
+        self._drag_pending[command] = None
+        self._drag_sent_at[command] = float("-inf")
+        self._emit(command, slider.value())     # son değer kesin gider
 
     def _set_level(self, command: str, slider: QSlider, level: int) -> None:
         """Aç/Kapat: kaydırıcıyı sessizce taşır, komutu bir kez gönderir."""
@@ -490,6 +529,8 @@ class CommandPanel(QFrame):
         if name not in self._hold_until:
             return
         self._hold_until[name] = 0.0
+        if (self.led_slider if name == "LED" else self.fan_slider).isSliderDown():
+            return                              # elin altından kaçmasın; bırakınca yine döner
         self._show_level(name, self._actual[name])
 
     def _show_level(self, name: str, level: int) -> None:

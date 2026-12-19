@@ -44,16 +44,76 @@ def test_buttons_and_sliders_send_commands(win: MainWindow) -> None:
     win._worker = None
 
 
-def test_slider_drag_sends_once_on_release(qtbot, win: MainWindow) -> None:
+class FakeClock:
+    """Kaydırıcı seyreltmesi için elle ilerletilen saat."""
+
+    def __init__(self) -> None:
+        self.t = 100.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _drag_clock(win: MainWindow) -> FakeClock:
+    clock = FakeClock()
+    win.commands._clock = clock
+    return clock
+
+
+def test_slider_drag_sends_live_and_final_on_release(qtbot, win: MainWindow) -> None:
+    """Faz 9A M5: sürüklerken komut gider (ilk değer hemen); bırakınca son değer kesin gider."""
+    spy = _with_spy(win)
+    clock = _drag_clock(win)
+    slider = win.commands.led_slider
+    slider.setSliderDown(True)
+    slider.setValue(10)
+    assert spy.sent == [("LED", 10)]          # ilk değer beklemeden
+    clock.t += 0.03
+    slider.setValue(50)                        # 100 ms dolmadı: bekletilir
+    assert spy.sent == [("LED", 10)]
+    slider.setSliderDown(False)                # bırakınca son değer
+    assert spy.sent == [("LED", 10), ("LED", 50)]
+    win._worker = None
+
+
+def test_slider_drag_rate_limited(qtbot, win: MainWindow) -> None:
+    """1 sn boyunca her 10 ms'de bir değişen sürükleme en çok ~10 komut üretir."""
+    spy = _with_spy(win)
+    clock = _drag_clock(win)
+    slider = win.commands.fan_slider
+    slider.setSliderDown(True)
+    for value in range(1, 101):
+        clock.t += 0.01
+        slider.setValue(value)
+    assert 9 <= len(spy.sent) <= 11
+    slider.setSliderDown(False)
+    assert spy.sent[-1] == ("FAN", 100)
+    win._worker = None
+
+
+def test_slider_drag_trailing_value_sent_after_pause(qtbot, win: MainWindow) -> None:
+    """Hızlı iki değişiklikten sonra el durursa bekletilen son değer 100 ms içinde gider."""
     spy = _with_spy(win)
     slider = win.commands.led_slider
     slider.setSliderDown(True)
-    for value in (10, 50, 120):
-        slider.setValue(value)
-    assert spy.sent == []
-    slider.setSliderDown(False)       # bırakınca sliderReleased
-    assert spy.sent == [("LED", 120)]
+    slider.setValue(30)
+    slider.setValue(80)                         # gerçek saatte hemen ardından: bekletilir
+    assert spy.sent == [("LED", 30)]
+    qtbot.waitUntil(lambda: spy.sent == [("LED", 30), ("LED", 80)], timeout=1000)
+    slider.setSliderDown(False)
+    assert spy.sent[-1] == ("LED", 80)
     win._worker = None
+
+
+def test_slider_not_reverted_while_dragged_without_connection(win: MainWindow) -> None:
+    """Bağlantı yokken sürükleme: kaydırıcı elin altından kaçmaz; bırakınca gerçek değere döner."""
+    slider = win.commands.led_slider
+    slider.setSliderDown(True)
+    slider.setValue(140)
+    assert slider.value() == 140
+    slider.setSliderDown(False)
+    assert slider.value() == 0
+    assert win.commands.result_text() == "Bağlı değil: komut gönderilemedi"
 
 
 def test_ok_ack_shown(win: MainWindow) -> None:
