@@ -1,4 +1,5 @@
-// t6_fan: L9110 fan modülü. INA -> D5 (PWM, hız), INB -> D4 (sürekli LOW), VCC -> 5V, GND -> GND.
+// t6_fan: L9110 fan modülü. INA -> 1 kOhm -> D5 (PWM, hız), INB -> D4 (sürekli LOW).
+// VCC -> 3 x AA pilin +'sı (kartın 5V'u DEĞİL), GND -> pilin -'si; pilin -'si kartın GND'sine de bağlanır.
 // Modülün VCC-GND'sine 100 uF (uzun bacak +, şeritli taraf -).
 // Döngü: kapalı 4 sn -> 128 -> 180 -> 255 (her biri 5 sn) -> kapalı, baştan.
 // "t6_fan basladi" yazısı döngü ortasında yeniden görünürse kart kendiliğinden yeniden başlamış demektir

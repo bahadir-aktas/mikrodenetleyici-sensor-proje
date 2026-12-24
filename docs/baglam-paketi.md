@@ -48,7 +48,9 @@ Bu kararlar ekipçe alındı; kod bunlara uymalı.
 | Işık birimi | Yüzde (0–100) | 0 karanlık, 100 çok aydınlık |
 | Ayarların saklanması | Bilgisayarda JSON ayar dosyası | Program kapanınca eşikler kaybolmaz |
 | Güvenli durum | Arduino 3 sn bilgisayardan mesaj alamazsa (manuel modda) fanı ve LED'i kapatır | |
-| Alarm sesi | Ekranda görsel alarm zorunlu; buzzer isteğe bağlı | |
+| Alarm sesi ve durum rengi | Ekranda görsel alarm zorunlu; buzzer (`BUZ`) ve RGB LED (`RGB`) isteğe bağlı. Ne zaman öteceğine ve hangi rengin yanacağına bilgisayar karar verir | Alarm kırmızı, otomatik mavi, manuel yeşil. Buzzer yalnız paneldeki "Alarmda buzzer öttür" işaretliyken, onaylanmamış alarmda öter |
+| Yaklaşma uyarısı | Ayrı bir Arduino kuralı yok; mesafe alt eşiği + buzzer ile yapılır | El yaklaşınca buzzer öter. Yalnız panel açık ve karta bağlıyken çalışır |
+| Fan beslemesi | Fan 3 × AA pille ayrı beslenir, GND kartla ortak | Fan ≈0,5 A çekiyor; kartın 5V'u düşüp sıcaklık yanlış okunuyordu (`docs/fan-besleme-sorunu.md`) |
 
 ## 3. Donanım ve pin planı
 "Pin": Arduino kartının kenarındaki bağlantı delikleri. A0–A5 analog girişler, D0–D13 dijital pinlerdir.
@@ -57,22 +59,24 @@ Bu kararlar ekipçe alındı; kod bunlara uymalı.
 |---|---|---|
 | LM35 sıcaklık sensörü | Orta bacak → **A0** | Yazılı düz yüzü size dönük ve bacaklar aşağıdayken: **sol bacak 5V, orta bacak A0, sağ bacak GND.** Ters bağlanırsa ısınır; bağlamadan önce bir kez daha kontrol edin. Ayrıca A0 ile GND arasına **100 kΩ direnç** (sensör kopunca 0 okunsun ve hata anlaşılsın diye) |
 | LDR 1 (ortam ışığı) | **A1** | LDR'nin bir ucu **5V**'a, öbür ucu **A1**'e. Aynı A1 noktasından bir **10 kΩ direnç GND**'ye. (Işık artınca okunan değer artar) |
-| LDR 2 (isteğe bağlı, gecikme ölçümü) | **A2** | LDR 1 ile aynı bağlantı; LED'e bakacak şekilde yerleştirilir |
+| LDR 2 (isteğe bağlı, gecikme ölçümü) | **A2** | Kodda kullanılmıyor. Gecikme ölçümü LDR 1 ile yapılır: ölçüm sırasında LDR 1 LED'e çevrilir |
 | HC-SR04 mesafe sensörü | TRIG → **D7**, ECHO → **D8** | VCC → 5V, GND → GND |
 | Ana LED | **D6** | D6 → 220–330 Ω direnç → LED'in uzun bacağı; LED'in kısa bacağı → GND |
-| Fan, **seçenek 1: MOSFET modülü** | **D5** → modülün sinyal (SIG) girişi | Modülün VCC'si 5V'a, GND'si GND'ye. Fan modülün çıkış uçlarına |
-| Fan, **seçenek 2: L9110 fan modülü** | **D5** → INA, **D4** → INB | Modülün VCC'si 5V'a, GND'si GND'ye. D4 kodda sürekli LOW (0) tutulur |
+| Fan, **seçenek 1: MOSFET modülü** | **D5** → modülün sinyal (SIG) girişi | Fan modülün çıkış uçlarına. Fanın beslemesi kartın 5V'undan değil ayrı pilden alınır (aşağıda); modülün besleme uçları kendi belgesine göre bağlanır |
+| Fan, **seçenek 2: L9110 fan modülü** | **D5** → 1 kΩ → INA, **D4** → INB | **Kullanılan seçenek bu.** Modülün VCC'si **3 × AA pilin +'sına**, GND'si pilin −'sine. D4 kodda sürekli LOW (0) tutulur |
 | RGB LED (isteğe bağlı) | Kırmızı **D9**, yeşil **D10**, mavi **D11** | Her renk bacağına ayrı direnç; ortak (en uzun) bacak GND'ye |
 | Buzzer (isteğe bağlı) | **D12** | Yalnız **aktif** buzzer modülü (kendi sesini kendisi üretir): sinyal → D12, VCC → 5V, GND → GND. Kodda `digitalWrite` ile açılıp kapanır; `tone()` kullanılmaz (RGB'nin mavi pinini bozar) |
 | **Boş bırakılır** | D0, D1 | Bu iki pin USB bağlantısını taşır; bir şey takılırsa kod yüklenemez ve iletişim bozulur |
 
 Fan için elinizdeki modüle göre **seçenek 1 ya da 2'den birini** kullanın. Kodda hangisinin kullanıldığı bir sabitle seçilir. Fan **asla doğrudan Arduino pinine bağlanmaz** (kartı bozabilir).
-**Güvenlik:** Devreyi değiştirirken kartın USB kablosunu çıkarın. Güç vermeden önce bağlantıları ikinci bir kişi kontrol etsin.
+**Fan beslemesi:** Pilin −'si kartın GND'sine bağlanır (ortak GND), pilin +'sı kartın 5V'una **asla** bağlanmaz. Açarken önce pil, sonra USB; kapatırken önce USB, sonra pil. Breadboard yerleşimi: `docs/pin-plani.md` bölüm 5.
+**Güvenlik:** Devreyi değiştirirken kartın USB kablosunu ve fanın pilini çıkarın. Güç vermeden önce bağlantıları ikinci bir kişi kontrol etsin.
 
 ## 4. Klasör yapısı ve dosya adları
 Üç kişinin kodu aynı yerlere gitsin diye dosya adları baştan belirlendi.
 ```
 arduino/sensor_panel/sensor_panel.ino     Arduino kodu (gerekirse aynı klasörde .h/.cpp dosyaları)
+arduino/parca_testleri/                   Her parçayı tek başına deneyen küçük programlar
 pc/main.py                                Bilgisayar programını başlatan dosya
 pc/panel/protocol.py                      Mesajları çözme, oluşturma, doğrulama kodu
 pc/panel/connection.py                    Port listeleme, bağlanma/kopma, güvenli yazma
@@ -81,6 +85,9 @@ pc/panel/state.py                         Son değerler, halka tamponlar, hata s
 pc/panel/alarms.py                        Eşik ve alarm mantığı
 pc/panel/commands.py                      Gönderilen komutların takibi: onay/ret eşleme, 500 ms zaman aşımı
 pc/panel/measure.py                       Gecikme, komut gecikmesi, FPS ölçümleri ve CSV
+pc/panel/led_ldr.py                       LED → LDR fiziksel gecikme ölçümü
+pc/panel/indicators.py                    RGB durum rengi ve alarm buzzer'ı: ne zaman hangi komut gider
+pc/panel/recorder.py, csvio.py            Sensör verisinin CSV kaydı; ortak CSV biçimi (Türkçe Excel)
 pc/panel/blocking_reader.py               Bilerek yanlış okuyucu (okuma ana iş parçacığında); yalnız karşılaştırma deneyi için, program kullanmaz
 pc/panel/settings.py                      Ayar dosyası (JSON) okuma/yazma
 pc/panel/ui/main_window.py                Ana pencere
@@ -99,6 +106,8 @@ sanal_arduino/package.json                Node.js paketi (avr8js, sürüm sabit)
 tools/derle.py                            Arduino kodunu kartsız derler (arduino-cli), .hex dosyası build/ altına
 tools/qt_deneme.py, tools/tests/          Kurulum denemesi penceresi ve araç testleri
 tools/karsilastirma.py                    Bloke eden / etmeyen okuma deneyi: FPS ve olay döngüsü gecikmesi, CSV + grafik
+tools/hiz_serisi.py                       10 / 20 / 50 / 100 Hz veri hızlarında ölçüm serisi
+tools/dayaniklilik.py                     30 dakikalık dayanıklılık testi
 olcumler/                                 Ölçüm çıktıları (CSV, PNG); şimdilik depoya girmez
 pytest.ini, conftest.py                   Test ayarları (depo kökü; testler ekransız çalışır)
 docs/                                     protokol.md, baglam-paketi.md, ilk-adimlar.md, pin-plani.md, demo-senaryosu.md, rapor
@@ -118,7 +127,7 @@ Yapay zekanın ürettiği her kod birleştirilmeden önce bu listeyle kontrol ed
 
 **Arduino**
 - [ ] `delay(` yok (yalnız `setup()` içinde çok kısa beklemeler olabilir). Zamanlama `millis()` ile. *(delay beklerken Arduino başka hiçbir şey yapamaz.)*
-- [ ] `pulseIn` çağrısına zaman aşımı verilmiş (25000 µs) ve mesafe 70 ms'de bir ölçülüyor. *(Zaman aşımı verilmezse sensör cevap vermediğinde Arduino 1 saniye donar; daha sık ölçülürse sensör yanlış değer verir.)*
+- [ ] `pulseIn` kullanılmıyor; yankı süresi `micros()` ile, en çok 25000 µs beklenerek ölçülüyor ve mesafe 70 ms'de bir ölçülüyor. *(`pulseIn` seri bağlantının kesmeleri yüzünden süreyi kısa ölçer. Bekleme sınırsız olursa sensör cevap vermediğinde Arduino donar; daha sık ölçülürse sensör yanlış değer verir.)*
 - [ ] Gönderim zamanlaması `next += period` biçiminde (ayrıntı: `docs/protokol.md` bölüm 10).
 - [ ] Gelen komutlar her `loop()` turunda parça parça okunuyor; satırın tamamını bekleyen döngü yok.
 - [ ] `String` kullanılmıyor; `char` dizileri ve sabit metinler için `F("...")` kullanılıyor. *(Uno'nun belleği 2 KB.)*
@@ -200,3 +209,4 @@ mesaj biçimini değiştirme.
 | 1 (klasörler 3) | 2026-12-17 | Bölüm 4'e `pc/panel/commands.py` (komut onay takibi) eklendi; `sahte_arduino/tests/` satırına Arduino davranış testleri notu. Mevcut dosya adları ve kurallar değişmedi |
 | 1 (klasörler 4) | 2026-12-17 | Bölüm 4'e `pc/panel/blocking_reader.py` (yalnız deney), `tools/karsilastirma.py` ve `olcumler/` eklendi. Mevcut dosya adları ve kurallar değişmedi |
 | 1 (klasörler 5) | 2026-12-18 | Bölüm 4 `docs/` satırına `pin-plani.md` ve `demo-senaryosu.md` adları yazıldı. Kurallar değişmedi |
+| 1 (donanım) | 2026-12-24 | Fan 3 × AA pille ayrı besleniyor (bölüm 2 ve 3; D5 ile INA arasına 1 kΩ). Alarm sesi, durum rengi ve yaklaşma uyarısı kararları yazıldı. İkinci LDR'nin kullanılmadığı belirtildi. Bölüm 6'daki `pulseIn` maddesi koda ve protokole uyduruldu. Bölüm 4'e eksik dosyalar eklendi. Pin numaraları ve mesaj biçimi değişmedi |

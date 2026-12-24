@@ -4,7 +4,7 @@ Bu belge projeye yeni katılan ve henüz hiçbir şey bilmeyen biri için yazıl
 
 **Zorunlu bir sıra yok.** Her bölümün başında kimin için olduğu yazıyor; işine yaramayan bölümü atla.
 
-> **Güncel durum (2026-12-18):** Bilgisayar programı, Arduino kodu ve sahte Arduino yazıldı ve testli. Geliştirme tek kişiyle yürüdü. Programı çalıştırmanın en kısa yolu [README](../README.md) "Programı çalıştırma" bölümü. Bu belge kurulumu ve projeyi tanımayı anlatır.
+> **Güncel durum (2026-12-24):** Bilgisayar programı, Arduino kodu ve sahte Arduino yazıldı ve testli; temel işlevler gerçek kartla da denendi. Geliştirme tek kişiyle yürüdü. Programı çalıştırmanın en kısa yolu [README](../README.md) "Programı çalıştırma" bölümü. Bu belge kurulumu ve projeyi tanımayı anlatır.
 
 ---
 
@@ -39,7 +39,7 @@ Görev metni: [proje-tanimi.md](../proje-tanimi.md). Kısaca:
 **İleri düzey beklenti:** Veri okuma ile ekran çizimi birbirini **bloke etmemeli**, yani biri yavaşlayınca öbürü donmamalı. Bunu programda iki ayrı "işçi" ile sağlıyoruz: biri yalnız Arduino'yu dinler, öbürü ekranı çizer. Ayrıca iletişim **gecikmesi** ve ekranın saniyede kaç kez yenilendiği (**FPS**) ölçülecek.
 
 ### Nerede kaldık?
-Kart gerektirmeyen bütün işler bitti: görevin bütün maddeleri, ölçümler ve ileri düzey kısım. Arduino kodu, bilgisayarda çalışan sanal bir Arduino Uno üzerinde denendi. Sırada gerçek kartla devre ve ölçümler, en sonda rapor ve sunum var. Aşamalar ve her aşamanın durumu: [is-plani.md](../is-plani.md) bölüm 3.
+Kod bitti: görevin bütün maddeleri, ölçümler ve ileri düzey kısım. Sensörler, LED, fan, alarm ve bağlantı kopması gerçek kartla denendi. Sırada devrenin büyük breadboard'da yeniden kurulması, buzzer ile RGB LED'in kartta denenmesi ve gerçek kartla ölçümler, en sonda rapor ve sunum var. Aşamalar ve kalan işler: [is-plani.md](../is-plani.md) bölüm 3.
 
 ---
 
@@ -91,10 +91,10 @@ Ekranda `tamam` yazıyorsa kurulum bitti. Programı sahte Arduino ile açmak iç
 
 **Doğru mu?** Aygıt Yöneticisi'nde, *Bağlantı noktaları (COM ve LPT)* altında **"USB-SERIAL CH340 (COMx)"** görünüyor. Arduino IDE'de *File → Examples → 01.Basics → Blink* örneğini yükleyince kartın üstündeki küçük LED yanıp sönüyor.
 
-4. Projenin Arduino kodu `arduino/sensor_panel/` klasöründe. Arduino IDE'de *File → Open* ile `sensor_panel.ino` dosyasını aç ve karta yükle. Devre kurulumu adım adım: [pin-plani.md](pin-plani.md).
+4. Projenin Arduino kodu `arduino/sensor_panel/` klasöründe. Arduino IDE'de *File → Open* ile `sensor_panel.ino` dosyasını aç ve karta yükle. Ek kütüphane indirmek gerekmez. Devre kurulumu adım adım: [pin-plani.md](pin-plani.md).
 
 > [!WARNING]
-> **Kartı korumak için:** Devreyi değiştirirken USB kablosunu çıkar. Fan **asla** doğrudan Arduino pinine bağlanmaz; araya modül girer. D0 ve D1 pinleri boş kalır, çünkü USB bağlantısını bunlar taşır. Güç vermeden önce [pin-plani.md](pin-plani.md) bölüm 4'teki kontrol listesini işaretle. Bir parça ısınırsa hemen USB'yi çek.
+> **Kartı korumak için:** Devreyi değiştirirken USB kablosunu ve fanın pilini çıkar. Fan **asla** doğrudan Arduino pinine bağlanmaz; araya modül girer ve modül kendi pilinden beslenir. Pilin +'sı kartın 5V'una **asla** bağlanmaz. D0 ve D1 pinleri boş kalır, çünkü USB bağlantısını bunlar taşır. Güç vermeden önce [pin-plani.md](pin-plani.md) bölüm 4'teki kontrol listesini işaretle. Bir parça ısınırsa hemen USB'yi çek ve pili ayır.
 
 ---
 
@@ -129,6 +129,7 @@ Bu adımların amacı, üç farklı sohbette yazılan kodun aynı kurallara uyma
 | Serial Monitor'de anlamsız karakterler | Hız ayarı 115200 değil. Serial Monitor'ün sağ alt köşesinden 115200 seç |
 | `pip` ya da `python` bulunamadı | Python kurulurken "Add python.exe to PATH" işaretlenmemiş olabilir. Python'u yeniden kurup kutuyu işaretle |
 | Testlerin bir kısmı "avr8js" ya da "node" hatası veriyor | Bu testler sanal Arduino ister (Node.js + arduino-cli). Yalnız Python testleri için README'deki `-k "not sanal"` komutunu kullan |
-| Bir parça ısınıyor | Hemen USB'yi çek. LM35 ters bağlanmış olabilir; bacak sırası [baglam-paketi.md](baglam-paketi.md) bölüm 3'te |
+| Fan açılınca sıcaklık birden yükseliyor ya da bağlantı kopuyor | Fan kartın 5V'undan besleniyordur. Fanı ayrı pille besle: [pin-plani.md](pin-plani.md) bölüm 2 |
+| Bir parça ısınıyor | Hemen USB'yi çek ve pili ayır. LM35 ters bağlanmış olabilir; bacak sırası [baglam-paketi.md](baglam-paketi.md) bölüm 3'te |
 
 Burada olmayan bir sorun çözüldüyse bu tabloya ekleyin; bir sonraki kişi aynı yerde takılmasın.

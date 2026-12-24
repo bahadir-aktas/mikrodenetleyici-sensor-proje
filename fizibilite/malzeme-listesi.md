@@ -39,7 +39,19 @@ Sonuç (2026-12-15 donanım fizibilitesi): parçalar sağlam olduğu sürece, ik
 Yedek Uno alınmadı (2026-12-15): tek kartla yeterli; kablolama USB çıkarılmışken yapılır, güç vermeden önce ikinci kişi kontrol eder.
 Alınmayanlar: dişi-dişi kablo (kullanılmıyor), IRF520 modülü (5 V'ta tam açılmaz), pasif buzzer (`tone()` RGB mavisini bozar), ikinci multimetre.
 
+## Kurulumdan sonra eklenenler ve parça sonuçları (2026-12-24)
+| Malzeme | Adet | Not |
+|---|---|---|
+| AA alkalin pil | 3 | **Gerekli.** Fanı ayrı besler (≈4,5–4,8 V). Fan modülü ≈0,5 A çekiyor, kartın USB beslemesi yetmiyor (`docs/fan-besleme-sorunu.md`). Sunum günü yenisi takılır |
+| Kablolu 3'lü AA pil yatağı | 1 | Önerilir, elde yok; piller şimdilik kabloyla seri bağlı |
+| 1 kΩ direnç | 1 | Eldekilerden; D5 ile fan modülünün INA ucu arasına |
+
+Breadboard: ana devre yarım boya sığdı ama kablolar karıştı; devre tam boy breadboard'da yeniden kurulacak (`docs/pin-plani.md` bölüm 5.1).
+
+Parça denemeleri (2026-12-18): yedek LM35DZ (China) bozuk çıktı, orijinali devrede. LDR'ler, HC-SR04, LED ve iki fan modülü çalışıyor. İki fan modülü ters yönlere üflüyor; havayı sıcaklık sensörüne üfleyen kullanılır. Buzzer ve RGB LED henüz denenmedi.
+
 ## Kurulumda dikkat
+- Pilin +'sı kartın 5V'una asla bağlanmaz; yalnız GND'ler birleşir.
 - Renk kuralı: kırmızı = 5V, siyah = GND, diğerleri sinyal. Kırmızı/siyah yetmezse tek bir değişiklikle (ör. turuncu = 5V, kahverengi = GND) bütün devrede aynı kalsın.
 - 30 cm kablolar modüller için; breadboard içinde eldeki kısa kablolar.
 - Breadboard'un güç hatları ortadan bölünmüş olabilir: multimetre bip kademesiyle kontrol edin, bölünmüşse kabloyla birleştirin.

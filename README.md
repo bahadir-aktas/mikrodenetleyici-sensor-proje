@@ -4,7 +4,14 @@ Arduino Uno'ya bağlı sıcaklık, ışık ve mesafe sensörlerinin değerlerini
 
 Üç kişilik bir ders projesi. Kodun büyük kısmı yapay zeka araçlarıyla (Claude, ChatGPT) yazılıyor. Ortak kurallar bu depodaki belgelerde.
 
-**Durum:** Bilgisayar programı ve Arduino kodu yazıldı. Kart olmadan, sahte ve sanal Arduino ile denendi. Sırada gerçek kartla deneme, ardından rapor ve sunum var.
+**Durum (2026-12-24):** Bilgisayar programı ve Arduino kodu bitti. Sensörler, LED, fan, alarm ve bağlantı kopması gerçek kartla denendi ve çalışıyor. Sırada devrenin büyük breadboard'da daha düzenli biçimde yeniden kurulması, buzzer ile RGB LED'in kartta denenmesi ve gerçek kartla ölçümler var; en sonda rapor ve sunum. Kalan işlerin listesi: [is-plani.md](is-plani.md) "Kalan işler".
+
+**Neler yapıyor?**
+- Üç sensörü canlı grafikle gösterir; saniyede 10–100 mesaj seçilebilir.
+- Eşik aşılınca ekranda alarm verir. İstenirse buzzer öter, RGB LED kırmızıya döner. Alarm onaylanınca ses susar.
+- LED ve fanı elle (sürüklerken canlı) ya da otomatik kuralla yönetir. Otomatik kuralı Arduino'nun kendisi uygular.
+- Sensör arızasını, bozuk ve kayıp mesajı, bağlantı kopmasını gösterir; kablo geri takılınca kendiliğinden bağlanır.
+- Gecikmeyi, komut onay süresini ve ekran hızını ölçer; sonuçları ve sensör verisini CSV dosyasına kaydeder.
 
 ---
 
@@ -17,7 +24,9 @@ Arduino Uno'ya bağlı sıcaklık, ışık ve mesafe sensörlerinin değerlerini
 | Projenin özü, kurulum, ilk gün | [docs/ilk-adimlar.md](docs/ilk-adimlar.md) |
 | Tek sayfalık görsel özet: sistem şeması, malzemeler, yapılacak işler (sunumda da kullanılabilir) | [docs/proje-ozeti.html](docs/proje-ozeti.html) (GitHub bunu kod olarak gösterir; indirip tarayıcıda açın) |
 | Arduino ile bilgisayarın mesaj kuralları | [docs/protokol.md](docs/protokol.md) |
-| Devreyi kurma: pinler, kurulum sırası, güç öncesi kontrol | [docs/pin-plani.md](docs/pin-plani.md) |
+| Devreyi kurma: pinler, breadboard yerleşimi, güç öncesi kontrol | [docs/pin-plani.md](docs/pin-plani.md) |
+| Fan neden pille besleniyor: ölçümler ve karar | [docs/fan-besleme-sorunu.md](docs/fan-besleme-sorunu.md) |
+| Parçaları tek tek denemek için küçük Arduino programları | [arduino/parca_testleri/](arduino/parca_testleri/) |
 | Sunumdaki 5 dakikalık canlı gösterimin akışı | [docs/demo-senaryosu.md](docs/demo-senaryosu.md) |
 | Teknik kararlar, pin planı, klasör ve dosya adları, kod kuralları, yapay zekaya verilecek metin | [docs/baglam-paketi.md](docs/baglam-paketi.md) |
 | Aşamalar, sıra, ekip çalışma kuralları, teslim öncesi kontrol | [is-plani.md](is-plani.md) |
@@ -38,7 +47,7 @@ fizibilite/       Planlama aşamasının ayrıntılı belgeleri
 Dosya adlarının tam listesi: [docs/baglam-paketi.md](docs/baglam-paketi.md) bölüm 4.
 
 ## Programı çalıştırma
-Komutlar Windows içindir ve depo kök klasöründe, komut isteminde (cmd) çalıştırılır.
+Komutlar Windows içindir ve depo kök klasöründe, komut isteminde (cmd) çalıştırılır. Depoyu indirmek için GitHub sayfasında **Code → Download ZIP** yeter; ZIP'i bir klasöre çıkar ve komut istemini o klasörde aç.
 
 **1. Kurulum (bir kez).** Python 3.12 gerekir ([python.org](https://www.python.org/downloads/)).
 ```
@@ -54,11 +63,13 @@ Paketler yalnız proje içindeki `.venv` klasörüne kurulur. Kaldırmak için o
 ```
 Pencerede grafikler akmaya başlar. Sahte Arduino Ctrl+C ile durur. Eşik ve hata durumlarını görmek için ilk komuta senaryo eklenebilir: `--senaryo esik`, `sensor_hatasi`, `bozuk`, `onaysiz`, `kopma`.
 
-**3. Gerçek kartla.** Arduino kodu `arduino/sensor_panel/` klasöründedir. Kodu Arduino IDE ile açıp karta yükle (*Tools → Board → Arduino Uno*). Ardından Arduino IDE'yi ya da Serial Monitor'ü kapat, çünkü port aynı anda yalnız bir programda açık olabilir:
+**3. Gerçek kartla.** Önce devre kurulur: [docs/pin-plani.md](docs/pin-plani.md). Fan ayrı pille beslenir; açarken önce pil, sonra USB takılır. Arduino IDE'de *File → Open* ile `arduino/sensor_panel/sensor_panel.ino` dosyasını aç, *Tools → Board → Arduino Uno* ve *Tools → Port* seçimlerini yapıp karta yükle. Ek kütüphane gerekmez. Ardından Arduino IDE'yi ya da Serial Monitor'ü kapat, çünkü port aynı anda yalnız bir programda açık olabilir:
 ```
 .venv\Scripts\python pc\main.py
 ```
-Pencerede kartın portunu (ör. `COM3`) seçip **Bağlan**'a bas. Devre bağlantıları: [docs/baglam-paketi.md](docs/baglam-paketi.md) bölüm 3.
+Pencerede kartın portunu (ör. `COM3`) seçip **Bağlan**'a bas. Kartı pencere açıldıktan sonra taktıysan önce **Yenile**'ye bas.
+
+Komut yazmadan açmak için masaüstünde bir kısayol oluşturulabilir. Hedef: depo klasöründeki `.venv\Scripts\pythonw.exe` (tam yoluyla), ardından bir boşluk ve `pc\main.py`. "Başlama yeri" depo klasörü olmalı.
 
 **4. Testler.**
 ```

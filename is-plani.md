@@ -1,8 +1,8 @@
 # İş Planı: Gerçek Zamanlı Sensör İzleme ve Kontrol Paneli
-Ekip: 3 kişi (planlandığı gibi) · Sunum: büyük olasılıkla 2026-12-31 civarı (kesin değil) · Hazırlanma: 2026-12-06 · Güncelleme: 2026-12-18
+Ekip: 3 kişi (planlandığı gibi) · Sunum: büyük olasılıkla 2026-12-31 civarı (kesin değil) · Hazırlanma: 2026-12-06 · Güncelleme: 2026-12-24
 Bu plan **neyin, hangi sırayla, hangi koşulla bitmiş sayılacağını** söyler.
 
-> **Gerçekleşen durum (2026-12-18):** Plan üç kişilik ekip için yazıldı. 2026-12-17'den beri geliştirme ve devre kurulumu tek kişi tarafından, yapay zeka (Claude) ile yürütülüyor; ekip toplantısı, dal ve birleştirme isteği akışı kullanılmıyor (bölüm 5). Kart gerektirmeyen bütün işler bitti: bilgisayar programı, Arduino kodu, sahte Arduino ve ölçüm araçları. Arduino kodu, bilgisayarda çalışan **sanal Arduino Uno** üzerinde (derlenmiş gerçek kod) denendi. Kalanlar: gerçek kartla devre, deneme ve ölçümler; ardından rapor ve sunum. Her aşamanın altında kısa bir durum satırı var.
+> **Gerçekleşen durum (2026-12-24):** Plan üç kişilik ekip için yazıldı. 2026-12-17'den beri geliştirme ve devre kurulumu tek kişi tarafından, yapay zeka (Claude) ile yürütülüyor; ekip toplantısı, dal ve birleştirme isteği akışı kullanılmıyor (bölüm 5). Kart gerektirmeyen bütün işler bitti: bilgisayar programı, Arduino kodu, sahte Arduino ve ölçüm araçları. Arduino kodu, bilgisayarda çalışan **sanal Arduino Uno** üzerinde (derlenmiş gerçek kod) denendi. Devre 2026-12-18'de kuruldu ve temel işlevler gerçek kartla denendi. Kalanlar bölüm 3'ün sonundaki "Kalan işler" listesinde. Her aşamanın altında kısa bir durum satırı var.
 
 Ayrıntı gerekirse:
 - Görevlerin tam listesi (saat, bağımlılık, kart gereksinimi): fizibilite/3-is-bolumu-fizibilitesi.md (3.1)
@@ -40,7 +40,7 @@ Yapılacaklar:
 
 **Bitti koşulu:** Üç sensör Serial Monitor'de makul değer veriyor; LED ve fan elle sürülebiliyor; herkes protokol belgesine göz attı; herkesin bilgisayarında kendi işine gereken araçlar çalışıyor.
 
-**Durum (2026-12-18):** Kurulum, depo, protokol, bağlam paketi ve öğrenme denemeleri bitti. Kalan: devre kurulumu ve sensörlerin tek tek denenmesi (G05–G07). Kurulum sırası ve kontrol listesi: `docs/pin-plani.md`.
+**Durum (2026-12-24):** Bitti. Devre kuruldu, sensörler, LED ve fan tek tek denendi (G05–G07; deneme programları `arduino/parca_testleri/`). Devre daha düzenli olması için büyük breadboard'da baştan kurulacak; yerleşim ve kontrol listesi: `docs/pin-plani.md`.
 
 ### Aşama 1: Uçtan uca iskelet
 **Amaç:** Veri Arduino'dan ekrana, doğru mimariyle akıyor (henüz sade).
@@ -55,7 +55,7 @@ Yapılacaklar:
 
 **Bitti koşulu:** Hem gerçek karttan hem sahte Arduino'dan gelen veri ekranda akıyor; okuma ayrı iş parçacığında; iki taraftan 100'er satır ayrıştırıcıdan hatasız geçiyor.
 
-**Durum (2026-12-18):** Sahte ve sanal Arduino ile bitti. Kalan: gerçek kartla entegrasyon (G16'nın kart yarısı).
+**Durum (2026-12-24):** Bitti. Gerçek kartla sözleşme testi de geçti (G16): açılış mesajı, 100 hatasız veri satırı, ping yanıtları ve veri hızı.
 
 ### Aşama 2: En az teslim (görevin tüm maddeleri)
 **Amaç:** Görev metnindeki her istek çalışıyor.
@@ -87,7 +87,7 @@ Yapılacaklar:
 
 **Bitti koşulu:** Bölüm 7'deki "görev maddeleri" listesinin hepsi işaretli. Gecikme ve FPS ölçümü çalışıyor.
 
-**Durum (2026-12-18):** Bütün maddeler sahte ve sanal Arduino ile çalışıyor ve testli. Kalan: gerçek kartla kabul kontrolü (G33) ve devre fotoğrafı.
+**Durum (2026-12-24):** Bütün maddeler sahte ve sanal Arduino ile çalışıyor ve testli. Gerçek kartla denenip geçenler: bağlan/kes, USB çekilince yeniden bağlanma, "port meşgul" mesajı, LED ve fan komutları (komut onayı ortanca 4,9 ms), sensör kablosu çıkınca hata, eşik alarmı ve onayı, 1000 ping'in tamamına yanıt. Kalan: gecikme ve ekran hızının gerçek kartla rapor için ölçülmesi, bölüm 7 tablosunun işaretlenmesi (G33) ve devre fotoğrafı.
 
 ### Aşama 3: Güçlendirme
 **Amaç:** İleri düzey beklentiyi güçlü biçimde kanıtlamak ve sistemi sağlamlaştırmak.
@@ -105,7 +105,7 @@ Yapılacaklar (sıra önemli; zaman darsa sondan kısılır):
 
 **Bitti koşulu:** Karşılaştırma deneyinin grafikleri hazır; sistem 30 dakika sorunsuz çalışıyor.
 
-**Durum (2026-12-18):** Bütün maddeler yapıldı. Karşılaştırma deneyi ve hız serisi sahte ve sanal Arduino ile ölçüldü; 30 dakikalık test sahte Arduino ile geçti. Kalan: ölçümlerin gerçek kartla tekrarı ve fan takılıyken 30 dakikalık test (G44).
+**Durum (2026-12-24):** Bütün maddeler yapıldı. Karşılaştırma deneyi ve hız serisi sahte ve sanal Arduino ile ölçüldü; 30 dakikalık test sahte Arduino ile geçti. Gerçek kartta fan kartın 5V'unu düşürüp sıcaklığı şişiriyordu; fan 3 × AA pille ayrı beslenerek çözüldü (`docs/fan-besleme-sorunu.md`). Kalan: otomatik modda fanın kendiliğinden kapanması, ölçümlerin gerçek kartla tekrarı ve fan takılıyken 30 dakikalık test (G44).
 
 ### Aşama 4: Teslim
 - [ ] Rapor. (G46)
@@ -114,10 +114,24 @@ Yapılacaklar (sıra önemli; zaman darsa sondan kısılır):
 
 **Bitti koşulu:** Demo 5 dakikada aksamadan prova edildi; rapor görevin her maddesini karşılıyor.
 
-**Durum (2026-12-18):** Demo senaryosu yazıldı. Rapor ve sunum en sona, gerçek kart ölçümlerinden sonra yazılacak (teslim biçimi henüz belli değil).
+**Durum (2026-12-24):** Demo senaryosu yazıldı ve buzzer, RGB LED ile pil için güncellendi; prova yapılmadı. Rapor ve sunum en sona, gerçek kart ölçümlerinden sonra yazılacak (teslim biçimi henüz belli değil).
 
 ### Vakit kalırsa (artı)
-Alarmı onaylama/susturma · protokol sürüm uyarısı · veri yaşı ölçümü · LED → LDR ile fiziksel uçtan uca gecikme ölçümü · buzzer ile sesli alarm. (G60–G64) · **Durum:** alarm onayı, sürüm uyarısı ve veri yaşı yapıldı; LED → LDR ölçümü ve buzzer kartla, vakit kalırsa.
+Alarmı onaylama/susturma · protokol sürüm uyarısı · veri yaşı ölçümü · LED → LDR ile fiziksel uçtan uca gecikme ölçümü · buzzer ile sesli alarm. (G60–G64) · **Durum (2026-12-24):** hepsinin programı yazıldı ve testli. RGB LED durum rengi ve sürüklerken canlı kaydırıcı da eklendi. Buzzer, RGB LED, LED → LDR ölçümü ve canlı kaydırıcı gerçek kartta henüz denenmedi.
+
+### Kalan işler (2026-12-24, sırayla)
+- [ ] 1. Karta güncel program yüklenir (buzzer ve RGB için gerekli).
+- [ ] 2. Devre **büyük breadboard'da** baştan kurulur: her parça ayrı bölgede, parça parça, her parçadan sonra denenerek. Küçük breadboard'da kablolar karışmıştı. Yerleşim planı: `docs/pin-plani.md` bölüm 5.1; kesin delik adresleri kurulum başlarken yazılır.
+- [ ] 3. Buzzer ve RGB LED kartta denenir. Senaryo: el mesafe sensörüne 20 cm'den yakına gelince buzzer öter ve RGB kırmızı olur. Bunun için ayrı bir Arduino kuralı yok; paneldeki mesafe alt eşiği ve "Alarmda buzzer öttür" kutusu yeter. Panel kapalıyken ya da kart bağlı değilken ses çıkmaz.
+- [ ] 4. Otomatik mod kartta denenir: ısınınca fan açılır, soğuyunca kendiliğinden kapanır.
+- [ ] 5. Fan sabitlenir, pil beslemesinde akımı ölçülür, 5–10 dakika sürekli çalıştırılır. Sunum için kablolu 3'lü pil yatağı alınır.
+- [ ] 6. Gerçek kartla rapor ölçümleri: gidiş-dönüş süresi, komut onayı, ekran hızı, veri yaşı, LED → LDR gecikmesi, karşılaştırma deneyi, hız serisi. Önce `tools/karsilastirma.py`, `tools/hiz_serisi.py` ve `tools/dayaniklilik.py` araçlarına gerçek kart portu seçeneği (`--port`) eklenir; şu an kendi başlattıkları sahte ya da sanal Arduino ile çalışıyorlar.
+- [ ] 7. Fan takılıyken 30 dakikalık dayanıklılık testi (G44).
+- [ ] 8. Devre fotoğrafı çekilir, `docs/pin-plani.md` ve `docs/demo-senaryosu.md` içindeki boş yerler doldurulur.
+- [ ] 9. Bölüm 7'deki tablo gerçek kartla tek tek işaretlenir (G33), demo prova edilir (G48).
+- [ ] 10. Sunum tarihi ve teslim biçimi hocadan öğrenilir; rapor ve sunum hazırlanır (G46, G47).
+
+Denenemeyecek olan: USB çıkıkken otomatik kuralın sürmesi (kart USB'den beslendiği için ayrı bir kart beslemesi ister); raporda belirtilir.
 
 ## 4. Sıra ve bağımlılıklar
 ```
@@ -141,7 +155,7 @@ Bu kurallar üç kişilik ekip için yazıldı. Tek kişilik çalışmada (2026-
 4. **Kod kontrol listesi** (yapay zekanın ürettiği her kodda bakılır):
    - Arduino: `delay(` yok · mesafe ölçümü zaman aşımlı (yankı süresi kodun kendi döngüsüyle ölçülüyor, `pulseIn` kullanılmıyor) · komutlar parça parça okunuyor · `String` yerine `char[]` · mesajlar protokol belgesiyle birebir aynı.
    - Bilgisayar: seri okuma arayüz iş parçacığında değil · okuyucu iş parçacığı arayüze doğrudan dokunmuyor (sinyal kullanıyor) · grafik zamanlayıcıyla toplu çiziliyor · okuma zaman aşımlı, kablo çekilince donmuyor · veri listeleri sınırsız büyümüyor · port hataları yakalanıyor.
-5. **Kart kuralı:** Kod yüklemeden önce bilgisayar programı ve Serial Monitor kapatılır (port aynı anda tek programda açık olabilir). Devre değiştirilirken kart USB'den çıkarılır.
+5. **Kart kuralı:** Kod yüklemeden önce bilgisayar programı ve Serial Monitor kapatılır (port aynı anda tek programda açık olabilir). Devre değiştirilirken kart USB'den ve fan pilden çıkarılır.
 6. **Kısa günlük haberleşme:** Ne bitti, sırada ne var, takılan var mı. İlerleme bir panoda (GitHub Projects ya da ortak tablo) görev kimlikleriyle izlenir. *Tek kişide kullanılmıyor; ilerleme kayıt mesajlarında görev kimlikleriyle izleniyor.*
 7. **Herkes bütünü bilir:** Kendi kısmını yapan, en az bir başka kısmın kodunu inceler. Sunumda herkese her şey sorulabilir. *Sunum öncesi ekip, sistemin tamamını README ve demo senaryosu üzerinden birlikte gözden geçirir.*
 

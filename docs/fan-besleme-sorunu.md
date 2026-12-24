@@ -1,6 +1,15 @@
 # Fan açılınca sıcaklık yanlış okunuyor: ölçümler ve iki çözüm (A, B)
 
-Tarih: 2026-12-18 · Durum: **karar verildi, fan 3 × AA pille ayrı beslenecek (bölüm 0)**; malzeme bekleniyor · Faz 9, kabul listesi B8 (otomatik mod)
+Tarih: 2026-12-18 · Güncelleme: 2026-12-24 · Durum: **çözüldü; fan 3 × AA pille ayrı besleniyor (uygulandı 2026-12-22)** · Kalan: otomatik modda fanın kendiliğinden kapanmasının denenmesi
+
+## Sonuç (2026-12-22, gerçek kart)
+- Fan pille beslenince sıcaklık artık şişmiyor. 40 sn tam hızda sıcaklık 25,8 → 24,9 °C arasında yavaşça düştü, sıçrama olmadı. Pilden önce aynı durumda ≈10 °C fazla okunuyordu.
+- Mesafe sensörü kesilmedi, kart yeniden başlamadı, veri ≈21 mesaj/sn ile aktı.
+- Pil yatağı bulunamadığı için 3 pil kabloyla seri bağlandı (boşta 4,83 V). Sunum için kablolu 3'lü yatak önerilir.
+- Bölüm 0'daki plandan iki fark: GND köprüsü a tarafı − sütun 29 ↔ j tarafı − sütun 26'ya takıldı. USB çıkık ve pil takılıyken a + ↔ a − arasında ≈0 V yerine ≈1,4 V görüldü; bu, fan modülünün sinyal uçlarından gelen sızıntıdır ve normaldir. ≈4,8 V görülürse iki + birbirine değiyordur.
+- **Henüz yapılmadı:** 5–10 dk sürekli çalışma, pil beslemesinde fan akımı ölçümü, otomatik modda fanın sıcaklık düşünce kendiliğinden kapanması.
+
+Güncel bağlantı tarifi: [pin-plani.md](pin-plani.md). Aşağısı kararın ve ölçümlerin kaydıdır.
 
 ## 0. Karar: fan 3 × AA pille beslenir
 Bölüm 4–6'daki seçenekler değerlendirildi; seçilen yol, B'nin şarj aleti yerine pille yapılan hali. Pil, şarj aletine göre daha kolay (kablo kesme ve tel bulma yok, ≈10 dk) ve prize bağlı değil.
